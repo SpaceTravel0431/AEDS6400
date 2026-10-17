@@ -1,0 +1,5 @@
+census_region,Counties,Total_Population,Average_Median_Income,Median_County_Income,Avg_Bachelors_Pct,Top_Quintile_Share,Bottom_Quintile_Share
+Northeast,217.0,57609148.0,64179.0,60240.0,29.8,42.9,2.8
+West,446.0,78570485.0,57683.0,54595.0,25.4,31.4,14.3
+Midwest,1054.0,68971782.0,55399.0,54194.0,21.9,19.1,6.4
+South,1422.0,126266107.0,49106.0,46432.0,19.7,13.6,34.5

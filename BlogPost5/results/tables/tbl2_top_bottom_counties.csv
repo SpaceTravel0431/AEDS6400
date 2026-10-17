@@ -1,0 +1,21 @@
+NAME,STUSPS,census_region,median_household_income,pct_bachelors,population_2020,Classification,Rank
+Loudoun,VA,South,142299.0,61.3,420959.0,Top 10 Affluent,1
+Falls Church,VA,South,127610.0,77.6,14658.0,Top 10 Affluent,2
+Fairfax,VA,South,124831.0,61.6,1150309.0,Top 10 Affluent,3
+Santa Clara,CA,West,124055.0,52.4,1936259.0,Top 10 Affluent,4
+San Mateo,CA,West,122641.0,51.0,764442.0,Top 10 Affluent,5
+Los Alamos,NM,West,121324.0,67.4,19419.0,Top 10 Affluent,6
+Howard,MD,South,121160.0,62.6,332317.0,Top 10 Affluent,7
+Arlington,VA,South,120071.0,75.3,238643.0,Top 10 Affluent,8
+Douglas,CO,West,119730.0,58.0,357978.0,Top 10 Affluent,9
+Fairfax,VA,South,116979.0,60.8,24146.0,Top 10 Affluent,10
+Holmes,MS,South,21504.0,10.2,17000.0,Bottom 10 Distressed,1
+Clay,GA,South,22325.0,12.5,2848.0,Bottom 10 Distressed,2
+East Carroll,LA,South,22346.0,8.9,7459.0,Bottom 10 Distressed,3
+Perry,AL,South,23447.0,22.8,8511.0,Bottom 10 Distressed,4
+Greene,AL,South,24145.0,10.1,7730.0,Bottom 10 Distressed,5
+Issaquena,MS,South,24208.0,3.2,1338.0,Bottom 10 Distressed,6
+Sumter,AL,South,24320.0,21.6,12345.0,Bottom 10 Distressed,7
+Todd,SD,Midwest,24331.0,15.6,9319.0,Bottom 10 Distressed,8
+Wolfe,KY,South,24623.0,8.7,6562.0,Bottom 10 Distressed,9
+Guadalupe,NM,West,24798.0,7.6,4452.0,Bottom 10 Distressed,10

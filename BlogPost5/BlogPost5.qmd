@@ -5,12 +5,6 @@ date: "2026-10-12"
 jupyter: python3
 format:
   html:
-    toc: true
-    toc-depth: 3
-    toc-location: left
-    code-fold: true
-    code-summary: "Show the code"
-    code-tools: true
     theme:
       - cosmo
     fig-align: center
@@ -25,8 +19,11 @@ format:
       - margin=1in
     fontsize: 11pt
     colorlinks: true
+    fig-format: png
+    fig-dpi: 300
+    fig-pos: "H"
 execute:
-  echo: true
+  echo: false
   warning: false
   message: false
 ---
@@ -96,8 +93,6 @@ tbl1_region = pd.read_csv(TABLES_DIR / "tbl1_income_summary_by_region.csv")
 tbl2_extremes = pd.read_csv(TABLES_DIR / "tbl2_top_bottom_counties.csv")
 ```
 
-## 1. Introduction and Economic Motivation
-
 In modern economic analysis, where you live often determines your economic destiny. While macroeconomic reports frequently aggregate economic performance into national statistics—such as real GDP growth or median earnings—national aggregates obscure staggering geographic disparities. A household earning the median income in one American county may thrive in affluence, while the exact same income in another represents severe financial strain or is virtually unattainable.
 
 Understanding **where high- and low-income areas are concentrated** is fundamental to regional economics, labor mobility, and public policy. Under the classical **Rosen-Roback spatial equilibrium framework** (Rosen, 1979; Roback, 1982), regional wage differentials reflect worker sorting, productivity spillovers, and compensating differentials for local amenities and housing costs. In recent decades, however, the divergence between affluent and economically distressed regions has widened. Work by Chetty et al. (2014) on the *Opportunity Atlas* underscores that spatial concentration is self-reinforcing: children raised in low-income counties face sharply reduced rates of intergenerational upward mobility.
@@ -106,17 +101,9 @@ This article uses Geographic Information Systems (GIS) spatial data and cartogra
 1. *Where are the nation’s high- and low-income areas geographically clustered?*
 2. *What underlying economic mechanisms—particularly agglomeration economies and human capital sorting—explain these durable spatial patterns?*
 
----
-
-## 2. GIS Data and Methodology
-
 Our empirical analysis draws upon county-level socioeconomic data from the **U.S. Census Bureau** (American Community Survey 5-Year Estimates and Decennial Census, curated by the CORGIS Project). The dataset records median household income, per capita income, educational attainment (% bachelor's degree or higher), median owner-occupied housing values, and population density across counties and county-equivalents.
 
 To construct spatial visualizations, we merge these tabular records with cartographic boundary polygons from the official 2024 U.S. Census Bureau 1:500,000-scale boundary database. Coordinates are projected using an **Albers equal-area conic projection** (`NAD83 / Conus Albers`, `EPSG:5070`). This projection preserves relative land area without the latitude distortions typical of unprojected Mercator maps. After reconciling county naming conventions across state boundaries, our spatial join achieves complete, seamless polygon coverage across the continental United States.
-
----
-
-## 3. The National Geography of Household Income
 
 @fig-national-map presents the choropleth map of median household income across all continental U.S. counties. Rather than displaying an arbitrary patchwork, the geographic distribution exhibits intense spatial autocorrelation—affluent and distressed counties cluster into distinct regional economic corridors.
 
@@ -168,21 +155,15 @@ fig.tight_layout(rect=[0, 0.02, 1, 1])
 plt.show()
 ```
 
-### High-Income Concentrations: The Megalopolis and Knowledge Hubs
 The highest-income areas in the nation are heavily concentrated in three distinct geographic typologies:
 1. **The Northeast Megalopolis & Capitol Suburbs**: A contiguous corridor extending from Northern Virginia and Washington, D.C., through suburban Maryland, New Jersey, New York, and Southern New England. As documented below in @tbl-extremes, counties such as Loudoun County, VA (\$142,299), Falls Church city, VA (\$127,610), Fairfax County, VA (\$124,831), and Howard County, MD (\$121,160) boast the highest household earnings on the continent, fueled by high-skill professional services, federal contracting, and defense tech.
 2. **West Coast Innovation Hubs**: The Silicon Valley and San Francisco Bay Area cluster—including Santa Clara County (\$124,055) and San Mateo County (\$122,641)—along with the Puget Sound (Seattle) region, driven by global software, venture capital, and biotechnology agglomerations.
 3. **Sunbelt & Mountain Superstar Metro Rings**: High-income suburban rings surrounding Denver/Boulder, CO (Douglas County: \$119,730) and the Texas Triangle (suburbs of Austin, Dallas, and Houston).
 
-### Low-Income Concentrations: Legacy Distress and Rural Isolation
 Conversely, counties in the lowest income deciles are not randomly scattered; they form contiguous geographic poverty traps:
 1. **The Mississippi Delta & Deep South Black Belt**: A deep horizontal crescent spanning rural Mississippi, Alabama, and Georgia. Counties such as Holmes County, MS (\$21,504), Clay County, GA (\$22,325), and East Carroll Parish, LA (\$22,346) report median earnings less than one-fifth of leading suburban counties. This corridor reflects historical plantation agricultural institutions, racial segregation, underfunded school systems, and capital disinvestment.
 2. **Central Appalachia**: The coalfields of Eastern Kentucky (e.g., Wolfe County: \$24,623) and Southern West Virginia. Here, resource exhaustion, geographic isolation, and the secular decline of coal mining have created persistent structural unemployment.
 3. **Indigenous Lands & Border Communities**: Tribal lands in the Southwest and Northern Plains (such as Todd County, SD: \$24,331 on the Rosebud Indian Reservation) and colonias along the southern border.
-
----
-
-## 4. Regional Polarities and Top/Bottom Counties
 
 The macro-regional summary in @tbl-regional illustrates the magnitude of this divide across U.S. Census regions.
 
@@ -238,10 +219,6 @@ Markdown(
 ```
 
 As demonstrated in @tbl-extremes, the disparity between the nation's wealthiest county (Loudoun County, VA at \$142,299) and the poorest (Holmes County, MS at \$21,504) is nearly **7 to 1**, underscoring extreme spatial divergence within a single currency and legal union.
-
----
-
-## 5. The Economic Mechanism: Human Capital Sorting
 
 What drives this geographic sorting? In @fig-spatial-comparison, we juxtapose the national distribution of income quintiles (Panel A) against educational attainment (Panel B).
 
@@ -385,10 +362,6 @@ plt.show()
 
 As depicted in @fig-sorting-mechanism, across every Census region, the relationship between educational attainment and median income is steep and positive. In counties where college degree attainment surpasses 40%, median household incomes routinely surpass \$90,000. Conversely, counties where degree attainment remains under 15%—concentrated primarily in rural Southern and Appalachian counties—incomes plateau below \$45,000.
 
----
-
-## 6. Conclusion and Takeaways
-
 Spatial analysis of U.S. county income data reveals three central takeaways:
 
 1. **Extreme Spatial Concentration**: Affluence is tightly concentrated along coastal corridors (the Northeast Megalopolis and Pacific Coast) and suburban rings of dynamic metropolitan areas, while severe poverty remains geographically entrenched in Central Appalachia and the rural Deep South (the Mississippi Delta and Black Belt).
@@ -397,3 +370,10 @@ Spatial analysis of U.S. county income data reveals three central takeaways:
 
 For policymakers, these spatial realities highlight the limitations of purely macroeconomic stimulus. Addressing geographic inequality requires **place-based economic policies**—including targeted investments in regional broadband, healthcare infrastructure, and post-secondary educational institutions—to build sustainable economic resilience in communities that have been historically left behind.
 
+All raw and processed files, cartographic boundary layers, and analysis scripts are organized reproducibly in the project repository:
+
+- **Raw Data**: `5/data/raw/county_demographics.csv` (U.S. Census Bureau ACS via CORGIS)
+- **Metadata**: `5/data/raw/metadata.csv`
+- **Acquisition Script**: `5/code/01_acquire_gis_data.py`
+- **Analysis & Mapping Script**: `5/code/02_analyze_and_map.py`
+- **Replication Guide**: `5/README.md`

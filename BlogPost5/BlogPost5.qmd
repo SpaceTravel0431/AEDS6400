@@ -370,10 +370,3 @@ Spatial analysis of U.S. county income data reveals three central takeaways:
 
 For policymakers, these spatial realities highlight the limitations of purely macroeconomic stimulus. Addressing geographic inequality requires **place-based economic policies**—including targeted investments in regional broadband, healthcare infrastructure, and post-secondary educational institutions—to build sustainable economic resilience in communities that have been historically left behind.
 
-All raw and processed files, cartographic boundary layers, and analysis scripts are organized reproducibly in the project repository:
-
-- **Raw Data**: `5/data/raw/county_demographics.csv` (U.S. Census Bureau ACS via CORGIS)
-- **Metadata**: `5/data/raw/metadata.csv`
-- **Acquisition Script**: `5/code/01_acquire_gis_data.py`
-- **Analysis & Mapping Script**: `5/code/02_analyze_and_map.py`
-- **Replication Guide**: `5/README.md`

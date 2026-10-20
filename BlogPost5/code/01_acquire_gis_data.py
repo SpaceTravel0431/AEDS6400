@@ -5,7 +5,7 @@ Script: 01_acquire_gis_data.py
 Author: Jingyang Zuo
 Course: AEDS 6400: Computational Methods for Economists
 Topic:  GIS Spatial Data Acquisition & Harmonization (GeoPandas & Census TIGER)
-Source: U.S. Census Bureau Cartographic Boundaries & American Community Survey
+Source: U.S. Census Bureau Cartographic Boundaries (2020) & ACS (2015-2019)
 ==============================================================================
 """
 
@@ -21,7 +21,7 @@ print("=" * 78)
 print("Starting GIS Data Acquisition & Spatial Harmonization (Python/GeoPandas)...")
 print("=" * 78)
 
-# 1. Directory Structure Setup (following Class 11 conventions)
+# 1. Directory Structure Setup
 PROJECT = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT / "data"
 RAW_DIR = DATA_DIR / "raw"
@@ -33,15 +33,16 @@ TABLES_DIR = RESULTS_DIR / "tables"
 for d in [RAW_DIR, DERIVED_DIR, FIGURES_DIR, TABLES_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
-# 2. Acquire Census County Cartographic Boundary File
-# Official 2024 1:500,000-scale Cartographic Boundary Shapefile from U.S. Census Bureau
-boundary_url = "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_500k.zip"
-zip_file = RAW_DIR / "cb_2024_us_county_500k.zip"
-extract_dir = RAW_DIR / "cb_2024_us_county_500k"
+# 2. Acquire Census County Cartographic Boundary File (2020 Vintage)
+# Matches 2015-2019 ACS socioeconomic data vintage and preserves CT historical 8 counties
+boundary_url = "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_500k.zip"
+zip_file = RAW_DIR / "cb_2020_us_county_500k.zip"
+extract_dir = RAW_DIR / "cb_2020_us_county_500k"
 
 if not zip_file.exists():
     print(f"Downloading Census county boundary shapefile from:\n  {boundary_url}")
-    resp = requests.get(boundary_url, timeout=90)
+    headers = {"User-Agent": "Mozilla/5.0"}
+    resp = requests.get(boundary_url, headers=headers, timeout=90)
     resp.raise_for_status()
     zip_file.write_bytes(resp.content)
     print(f"Downloaded: {zip_file} ({zip_file.stat().st_size / 1_000_000:.1f} MB)")
@@ -59,7 +60,7 @@ print(f"Loading shapefile: {shp_path}")
 counties_us = gpd.read_file(shp_path)
 print(f"Loaded {len(counties_us)} U.S. county geometries. CRS: {counties_us.crs}")
 
-# 3. Acquire / Load ACS County Economic Demographics
+# 3. Acquire / Load ACS County Economic Demographics (2015-2019 ACS 5-Year Estimates)
 demographics_file = RAW_DIR / "county_demographics.csv"
 demographics_url = "https://corgis-edu.github.io/corgis/datasets/csv/county_demographics/county_demographics.csv"
 
@@ -112,29 +113,22 @@ continental_counties = counties_us[
 ].copy()
 print(f"Continental U.S. boundary counties: {len(continental_counties)}")
 
-# Normalization dictionary for county naming differences
+# Normalization for county names (preserving independent cities to prevent duplicate merges)
 def clean_name(name):
     s = str(name).lower().strip()
+    s = s.replace("ñ", "n")
+    s = s.replace("la salle", "lasalle")
     for suff in [" county", " parish", " city and borough", " census area", " borough", " municipality", " planning region"]:
         if s.endswith(suff):
             s = s[:-len(suff)].strip()
     s = s.replace(".", "").replace("'", "").replace("’", "").replace("-", " ")
-    s = s.replace("saint ", "st ").replace("la salle", "lasalle").replace("doña ana", "dona ana")
+    s = s.replace("saint ", "st ")
     return s
 
 continental_counties["name_clean"] = continental_counties["NAMELSAD"].apply(clean_name)
 df_clean["name_clean"] = df_clean["county_raw"].apply(clean_name)
 
-# Specific county harmonization patches (e.g. Shannon SD -> Oglala Lakota)
-patch_dict = {
-    ("SD", "shannon"): "oglala lakota",
-    ("NM", "dona ana"): "dona ana",
-    ("LA", "lasalle"): "lasalle"
-}
-for (st, old_n), new_n in patch_dict.items():
-    df_clean.loc[(df_clean["state_abb"] == st) & (df_clean["name_clean"] == old_n), "name_clean"] = new_n
-
-# Merge spatial geometries with economic data
+# Merge spatial geometries with economic data via attribute join
 merged_gdf = continental_counties.merge(
     df_clean,
     left_on=["STUSPS", "name_clean"],
@@ -142,29 +136,9 @@ merged_gdf = continental_counties.merge(
     how="left"
 )
 
-# Impute the 9 new CT planning regions with CT state-level / county averages to ensure 100% spatial polygon coverage
-ct_mean_income = df_clean.loc[df_clean["state_abb"] == "CT", "median_household_income"].mean()
-ct_mean_bachelors = df_clean.loc[df_clean["state_abb"] == "CT", "pct_bachelors"].mean()
-ct_mean_home = df_clean.loc[df_clean["state_abb"] == "CT", "median_home_value"].mean()
-
-merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "median_household_income"] = (
-    merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "median_household_income"].fillna(ct_mean_income)
-)
-merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "pct_bachelors"] = (
-    merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "pct_bachelors"].fillna(ct_mean_bachelors)
-)
-merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "median_home_value"] = (
-    merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "median_home_value"].fillna(ct_mean_home)
-)
-merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "census_region"] = "Northeast"
-merged_gdf.loc[merged_gdf["STUSPS"] == "CT", "state_abb"] = "CT"
-
-# Impute Oglala Lakota SD (formerly Shannon County)
-merged_gdf.loc[(merged_gdf["STUSPS"] == "SD") & (merged_gdf["name_clean"] == "oglala lakota"), "median_household_income"] = 26338.0
-merged_gdf.loc[(merged_gdf["STUSPS"] == "SD") & (merged_gdf["name_clean"] == "oglala lakota"), "pct_bachelors"] = 14.2
-merged_gdf.loc[(merged_gdf["STUSPS"] == "SD") & (merged_gdf["name_clean"] == "oglala lakota"), "census_region"] = "Midwest"
-merged_gdf.loc[(merged_gdf["STUSPS"] == "SD") & (merged_gdf["name_clean"] == "oglala lakota"), "state_abb"] = "SD"
-
+# Ensure state_abb and census_region are filled from spatial layer where available
+merged_gdf["state_abb"] = merged_gdf["state_abb"].fillna(merged_gdf["STUSPS"])
+merged_gdf["census_region"] = merged_gdf["census_region"].fillna(merged_gdf["STUSPS"].map(state_to_region))
 
 # 5. Coordinate System Reprojection to EPSG:5070 (NAD83 / Conus Albers)
 print("Reprojecting geometries from geographic (EPSG:4269/4326) to projected EPSG:5070 (Conus Albers)...")
@@ -173,9 +147,10 @@ merged_gdf_5070 = merged_gdf.to_crs("EPSG:5070")
 # Compute county land area in square kilometers
 merged_gdf_5070["area_sq_km"] = merged_gdf_5070.geometry.area / 1_000_000
 
-# Compute income quintiles using pd.qcut as taught in Class 11 Section 54
+# Compute income quintiles using pd.qcut on valid observed income
+valid_incomes = merged_gdf_5070["median_household_income"].dropna()
 merged_gdf_5070["income_quintile"] = pd.qcut(
-    merged_gdf_5070["median_household_income"],
+    valid_incomes,
     q=5,
     labels=["Q1: Bottom 20%", "Q2: 20-40%", "Q3: 40-60%", "Q4: 60-80%", "Q5: Top 20%"]
 )
@@ -183,9 +158,12 @@ merged_gdf_5070["income_quintile"] = pd.qcut(
 # 6. Validate the Spatial Data
 assert merged_gdf_5070["GEOID"].is_unique, "GEOID must be unique!"
 missing_income = merged_gdf_5070["median_household_income"].isna().sum()
-print(f"Validation successful: {len(merged_gdf_5070)} counties, {missing_income} missing income values.")
+valid_income = merged_gdf_5070["median_household_income"].notna().sum()
+print(f"Validation successful: {len(merged_gdf_5070)} total continental counties.")
+print(f"  Valid observed income records: {valid_income}")
+print(f"  Missing records: {missing_income} (preserved as NaN without artificial imputation)")
 
-# 7. Save Clean Spatial Data to GeoPackage (GPKG) and CSV (Class 11 Section 51)
+# 7. Save Clean Spatial Data to GeoPackage (GPKG) and CSV
 gpkg_out = DERIVED_DIR / "us_county_income.gpkg"
 merged_gdf_5070.to_file(gpkg_out, layer="county_income", driver="GPKG")
 print(f"Saved complete spatial GeoPackage to: {gpkg_out}")
@@ -197,11 +175,13 @@ print(f"Saved clean tabular summary to: {csv_out}")
 # Save Provenance Metadata
 metadata = pd.DataFrame([{
     "dataset_id": "US_CENSUS_COUNTY_GIS",
-    "title": "U.S. County Cartographic Boundaries & ACS Median Household Income",
-    "source_boundaries": "U.S. Census Bureau 2024 TIGER 1:500k Cartographic Boundary",
-    "source_demographics": "U.S. Census Bureau ACS 5-Year Estimates",
+    "title": "U.S. County Cartographic Boundaries (2020) & ACS Median Household Income (2015-2019)",
+    "source_boundaries": "U.S. Census Bureau 2020 1:500k Cartographic Boundary (cb_2020_us_county_500k)",
+    "source_demographics": "U.S. Census Bureau 2015-2019 ACS 5-Year Estimates (via CORGIS v3.0.0)",
     "crs_projected": "EPSG:5070 (NAD83 / Conus Albers)",
     "n_counties": len(merged_gdf_5070),
+    "valid_counties": valid_income,
+    "missing_counties": missing_income,
     "primary_variables": "median_household_income, pct_bachelors, median_home_value, area_sq_km, income_quintile",
     "output_gpkg": "data/derived/us_county_income.gpkg"
 }])

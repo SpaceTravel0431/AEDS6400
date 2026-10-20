@@ -21,7 +21,6 @@ format:
     colorlinks: true
     fig-format: png
     fig-dpi: 300
-    fig-pos: "H"
 execute:
   echo: false
   warning: false
@@ -82,7 +81,7 @@ gdf["median_household_income"] = pd.to_numeric(gdf["median_household_income"], e
 gdf["pct_bachelors"] = pd.to_numeric(gdf["pct_bachelors"], errors="coerce")
 gdf["population_2020"] = pd.to_numeric(gdf["population_2020"], errors="coerce")
 
-# Calculate clean income quintiles
+# Calculate clean income quintiles on valid observed values
 gdf["income_quintile"] = pd.qcut(
     gdf["median_household_income"].dropna(),
     q=5,
@@ -95,25 +94,25 @@ tbl2_extremes = pd.read_csv(TABLES_DIR / "tbl2_top_bottom_counties.csv")
 
 In modern economic analysis, where you live often determines your economic destiny. While macroeconomic reports frequently aggregate economic performance into national statistics—such as real GDP growth or median earnings—national aggregates obscure staggering geographic disparities. A household earning the median income in one American county may thrive in affluence, while the exact same income in another represents severe financial strain or is virtually unattainable.
 
-Understanding **where high- and low-income areas are concentrated** is fundamental to regional economics, labor mobility, and public policy. Under the classical **Rosen-Roback spatial equilibrium framework** (Rosen, 1979; Roback, 1982), regional wage differentials reflect worker sorting, productivity spillovers, and compensating differentials for local amenities and housing costs. In recent decades, however, the divergence between affluent and economically distressed regions has widened. Work by Chetty et al. (2014) on the *Opportunity Atlas* underscores that spatial concentration is self-reinforcing: children raised in low-income counties face sharply reduced rates of intergenerational upward mobility.
+Understanding **where high- and low-income areas are concentrated** is fundamental to regional economics, labor mobility, and public policy. Under the classical **Rosen-Roback spatial equilibrium framework** (Rosen, 1979; Roback, 1982), regional wage differentials reflect worker sorting, productivity spillovers, and compensating differentials for local amenities and housing costs. In recent decades, however, the divergence between affluent and economically distressed regions has widened. Work by Chetty et al. (2026) on the *Opportunity Atlas* underscores that spatial concentration is self-reinforcing: children raised in low-income counties face sharply reduced rates of intergenerational upward mobility.
 
-This article uses Geographic Information Systems (GIS) spatial data and cartographic visualization across 3,109 continental U.S. counties to investigate two primary questions:
-1. *Where are the nation’s high- and low-income areas geographically clustered?*
-2. *What underlying economic mechanisms—particularly agglomeration economies and human capital sorting—explain these durable spatial patterns?*
+This article uses Geographic Information Systems (GIS) spatial data and cartographic visualization across 3,108 counties and county-equivalents in the contiguous United States and Washington, D.C., to investigate two primary questions:
+1. *Where are high- and low-income areas geographically concentrated?*
+2. *How is educational attainment associated with county household income, and how might human capital sorting and agglomeration economies help explain the observed spatial patterns?*
 
-Our empirical analysis draws upon county-level socioeconomic data from the **U.S. Census Bureau** (American Community Survey 5-Year Estimates and Decennial Census, curated by the CORGIS Project). The dataset records median household income, per capita income, educational attainment (% bachelor's degree or higher), median owner-occupied housing values, and population density across counties and county-equivalents.
+Our empirical analysis draws upon county-level socioeconomic data from the **U.S. Census Bureau** (2015–2019 American Community Survey 5-Year Estimates, curated by the CORGIS Project) alongside 2020 Decennial Census population counts. The dataset records median household income, per capita income, educational attainment (% bachelor's degree or higher), median owner-occupied housing values, and population density across counties and county-equivalents.
 
-To construct spatial visualizations, we merge these tabular records with cartographic boundary polygons from the official 2024 U.S. Census Bureau 1:500,000-scale boundary database. Coordinates are projected using an **Albers equal-area conic projection** (`NAD83 / Conus Albers`, `EPSG:5070`). This projection preserves relative land area without the latitude distortions typical of unprojected Mercator maps. After reconciling county naming conventions across state boundaries, our spatial join achieves complete, seamless polygon coverage across the continental United States.
+To construct spatial visualizations, we merge these tabular records with cartographic boundary polygons from the official 2020 U.S. Census Bureau 1:500,000-scale boundary database (`cb_2020_us_county_500k`), matching the historical county definitions of the socioeconomic data vintage. Coordinates are projected using an **Albers equal-area conic projection** (`NAD83 / Conus Albers`, `EPSG:5070`). This projection preserves relative land area without the latitude distortions typical of unprojected Mercator maps. We harmonize county names and state identifiers before performing a county-level attribute join between the socioeconomic records and Census geographic polygons. The resulting dataset contains 3,108 geographic units across the contiguous United States and Washington, D.C., of which 3,107 have observed median household income values.
 
-@fig-national-map presents the choropleth map of median household income across all continental U.S. counties. Rather than displaying an arbitrary patchwork, the geographic distribution exhibits intense spatial autocorrelation—affluent and distressed counties cluster into distinct regional economic corridors.
+@fig-national-map presents the choropleth map of median household income across counties and county-equivalents in the contiguous United States and Washington, D.C. Rather than displaying an arbitrary patchwork, the geographic distribution exhibits visible geographic clustering—affluent and distressed counties cluster into distinct regional economic corridors.
 
 ```{python}
 #| label: fig-national-map
-#| fig-cap: "Geographic Distribution of Median Household Income Across Continental U.S. Counties (Census ACS 5-Year Estimates). Counties are colored using a continuous Viridis Plasma scale in an Albers equal-area projection."
+#| fig-cap: "Geographic Distribution of Median Household Income Across the Contiguous United States and Washington, D.C. (Census 2015–2019 ACS 5-Year Estimates). Counties and county-equivalents are colored using a continuous Viridis Plasma scale in an Albers equal-area projection."
 #| fig-width: 11
 #| fig-height: 7.2
 #| out-width: 100%
-#| fig-dpi: 150
+#| fig-dpi: 300
 
 fig, ax = plt.subplots(figsize=(11, 7.2))
 
@@ -123,6 +122,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.15,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing data"},
     legend_kwds={
         "orientation": "horizontal",
         "label": "Median Household Income (USD)",
@@ -136,7 +136,7 @@ gdf.plot(
 
 ax.set_title(
     "Where Are High- and Low-Income Areas Concentrated in the United States?\n"
-    "U.S. County Median Household Income (Census ACS 5-Year Estimates, EPSG:5070 Albers)",
+    "U.S. County Median Household Income (2015–2019 ACS 5-Year Estimates, EPSG:5070 Albers)",
     fontsize=13,
     fontweight="bold",
     pad=12,
@@ -145,8 +145,7 @@ ax.set_title(
 
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS 5-Year Estimates & 2024 Cartographic County Boundaries.\n"
-    "Projected in NAD83 / Conus Albers (EPSG:5070). Cartography executed in Python with GeoPandas and Matplotlib.",
+    "Source: U.S. Census Bureau 2015–2019 ACS 5-Year Estimates & 2020 Cartographic County Boundaries (NAD83 / Conus Albers).",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -156,51 +155,55 @@ plt.show()
 ```
 
 The highest-income areas in the nation are heavily concentrated in three distinct geographic typologies:
-1. **The Northeast Megalopolis & Capitol Suburbs**: A contiguous corridor extending from Northern Virginia and Washington, D.C., through suburban Maryland, New Jersey, New York, and Southern New England. As documented below in @tbl-extremes, counties such as Loudoun County, VA (\$142,299), Falls Church city, VA (\$127,610), Fairfax County, VA (\$124,831), and Howard County, MD (\$121,160) boast the highest household earnings on the continent, fueled by high-skill professional services, federal contracting, and defense tech.
+1. **The Northeast Megalopolis & Capitol Suburbs**: A contiguous corridor extending from Northern Virginia and Washington, D.C., through suburban Maryland, New Jersey, New York, and Southern New England. As documented below in @tbl-extremes, counties such as Loudoun County, VA (\$142,299), Falls Church city, VA (\$127,610), Fairfax County, VA (\$124,831), and Howard County, MD (\$121,160) boast the highest household incomes on the continent, fueled by high-skill professional services, federal contracting, and defense tech.
 2. **West Coast Innovation Hubs**: The Silicon Valley and San Francisco Bay Area cluster—including Santa Clara County (\$124,055) and San Mateo County (\$122,641)—along with the Puget Sound (Seattle) region, driven by global software, venture capital, and biotechnology agglomerations.
 3. **Sunbelt & Mountain Superstar Metro Rings**: High-income suburban rings surrounding Denver/Boulder, CO (Douglas County: \$119,730) and the Texas Triangle (suburbs of Austin, Dallas, and Houston).
 
-Conversely, counties in the lowest income deciles are not randomly scattered; they form contiguous geographic poverty traps:
-1. **The Mississippi Delta & Deep South Black Belt**: A deep horizontal crescent spanning rural Mississippi, Alabama, and Georgia. Counties such as Holmes County, MS (\$21,504), Clay County, GA (\$22,325), and East Carroll Parish, LA (\$22,346) report median earnings less than one-fifth of leading suburban counties. This corridor reflects historical plantation agricultural institutions, racial segregation, underfunded school systems, and capital disinvestment.
-2. **Central Appalachia**: The coalfields of Eastern Kentucky (e.g., Wolfe County: \$24,623) and Southern West Virginia. Here, resource exhaustion, geographic isolation, and the secular decline of coal mining have created persistent structural unemployment.
+Conversely, counties in the lowest income deciles are not randomly scattered; they form persistent clusters of lower-income counties:
+1. **The Mississippi Delta & Deep South Black Belt**: A deep horizontal crescent spanning rural Mississippi, Alabama, and Georgia. Counties such as Holmes County, MS (\$21,504), Clay County, GA (\$22,325), and East Carroll Parish, LA (\$22,346) report median household incomes less than one-fifth of leading suburban counties. Economists and economic historians link this geographic pattern to historical plantation institutions, racial segregation, underfunded school systems, and capital disinvestment.
+2. **Central Appalachia**: The coalfields of Eastern Kentucky (e.g., Wolfe County: \$24,623) and Southern West Virginia. Here, resource exhaustion, geographic isolation, and the secular decline of coal mining have contributed to long-standing economic hardship and lower employment rates.
 3. **Indigenous Lands & Border Communities**: Tribal lands in the Southwest and Northern Plains (such as Todd County, SD: \$24,331 on the Rosebud Indian Reservation) and colonias along the southern border.
 
-The macro-regional summary in @tbl-regional illustrates the magnitude of this divide across U.S. Census regions.
+The macro-regional summary in @tbl-regional illustrates the magnitude of this divide across U.S. Census regions in the contiguous United States.
 
 ```{python}
 #| label: tbl-regional
-#| tbl-cap: "Socioeconomic and Income Characteristics by U.S. Census Region."
+#| tbl-cap: "Socioeconomic and Income Characteristics by U.S. Census Region (2015–2019 ACS 5-Year Estimates across the contiguous United States and Washington, D.C.; Average Median Income denotes the unweighted mean of county median household incomes)."
 
-tbl1_display = tbl1_region.rename(columns={
-    "census_region": "Census Region",
-    "Counties": "Counties",
-    "Total_Population": "Total Pop.",
-    "Average_Median_Income": "Avg. Median Income (USD)",
-    "Median_County_Income": "Median of Counties (USD)",
-    "Avg_Bachelors_Pct": "Avg. Bachelor's (%)",
-    "Top_Quintile_Share": "Top Quintile Share (%)",
-    "Bottom_Quintile_Share": "Bottom Quintile Share (%)"
-})
+tbl1_display = tbl1_region.copy()
 
 tbl1_display["Counties"] = tbl1_display["Counties"].astype(int)
-tbl1_display["Total Pop."] = tbl1_display["Total Pop."].apply(lambda x: f"{int(x):,}")
-tbl1_display["Avg. Median Income (USD)"] = tbl1_display["Avg. Median Income (USD)"].apply(lambda x: f"\\${int(x):,}")
-tbl1_display["Median of Counties (USD)"] = tbl1_display["Median of Counties (USD)"].apply(lambda x: f"\\${int(x):,}")
-tbl1_display["Avg. Bachelor's (%)"] = tbl1_display["Avg. Bachelor's (%)"].apply(lambda x: f"{x:.1f}%")
-tbl1_display["Top Quintile Share (%)"] = tbl1_display["Top Quintile Share (%)"].apply(lambda x: f"{x:.1f}%")
-tbl1_display["Bottom Quintile Share (%)"] = tbl1_display["Bottom Quintile Share (%)"].apply(lambda x: f"{x:.1f}%")
+tbl1_display["Total_Population"] = tbl1_display["Total_Population"].apply(lambda x: f"{int(x):,}")
+tbl1_display["Average_Median_Income"] = tbl1_display["Average_Median_Income"].apply(lambda x: f"\\${int(x):,}")
+tbl1_display["Median_County_Income"] = tbl1_display["Median_County_Income"].apply(lambda x: f"\\${int(x):,}")
+tbl1_display["Avg_Bachelors_Pct"] = tbl1_display["Avg_Bachelors_Pct"].apply(lambda x: f"{x:.1f}%")
+tbl1_display["Top_Quintile_Share"] = tbl1_display["Top_Quintile_Share"].apply(lambda x: f"{x:.1f}%")
+tbl1_display["Bottom_Quintile_Share"] = tbl1_display["Bottom_Quintile_Share"].apply(lambda x: f"{x:.1f}%")
+
+tbl1_display = tbl1_display.rename(columns={
+    "census_region": "Census Region",
+    "Counties": "Counties",
+    "Total_Population": "Total Population",
+    "Average_Median_Income": "Average Income (USD)",
+    "Median_County_Income": "Median Income (USD)",
+    "Avg_Bachelors_Pct": "Bachelor's (%)",
+    "Top_Quintile_Share": "Top 20% Share",
+    "Bottom_Quintile_Share": "Bottom 20% Share"
+})
 
 Markdown(tbl1_display.to_markdown(index=False))
 ```
 
-In the **Northeast**, the average county median income is \$64,179, with **42.9% of all counties belonging to the nation’s top income quintile** and a mere 2.8% in the bottom quintile. In contrast, in the **South**, the average county median income is \$49,106; **over 34% of Southern counties reside in the bottom national quintile**, while only 13.6% reach the top quintile. 
+In the **Northeast**, the average county median income is \$64,179, with **43.3% of all counties belonging to the nation’s top income quintile** and a mere 2.8% in the bottom quintile. In contrast, in the **South**, the average county median income is \$49,106; **over 34% of Southern counties reside in the bottom national quintile**, while only 13.8% reach the top quintile.
+
+{{< pagebreak >}}
 
 ```{python}
 #| label: tbl-extremes
-#| tbl-cap: "Top 10 Affluent and Bottom 10 Economically Distressed U.S. Counties by Median Household Income."
+#| tbl-cap: "Top 10 Highest-Income and Bottom 10 Distressed U.S. Counties by Median Household Income (2015–2019 ACS 5-Year Estimates)."
 
 tbl2_display = tbl2_extremes.rename(columns={
-    "NAME": "County",
+    "NAMELSAD": "County",
     "STUSPS": "State",
     "census_region": "Region",
     "median_household_income": "Median Income (USD)",
@@ -208,7 +211,7 @@ tbl2_display = tbl2_extremes.rename(columns={
     "population_2020": "Population (2020)"
 })
 
-tbl2_display["Median Income (USD)"] = tbl2_display["Median Income (USD)"].apply(lambda x: f"\\${int(x):,}")
+tbl2_display["Median Income (USD)"] = tbl2_display["Median Income (USD)"].apply(lambda x: f"\${int(x):,}")
 tbl2_display["Bachelor's (%)"] = tbl2_display["Bachelor's (%)"].apply(lambda x: f"{x:.1f}%")
 tbl2_display["Population (2020)"] = tbl2_display["Population (2020)"].apply(lambda x: f"{int(x):,}")
 
@@ -218,19 +221,19 @@ Markdown(
 )
 ```
 
-As demonstrated in @tbl-extremes, the disparity between the nation's wealthiest county (Loudoun County, VA at \$142,299) and the poorest (Holmes County, MS at \$21,504) is nearly **7 to 1**, underscoring extreme spatial divergence within a single currency and legal union.
+As demonstrated in @tbl-extremes, the disparity between the highest-income geographic unit in the analyzed sample (Loudoun County, VA at \$142,299) and the lowest (Holmes County, MS at \$21,504) is nearly **7 to 1**, underscoring extreme spatial divergence within a single currency and legal union.
 
 What drives this geographic sorting? In @fig-spatial-comparison, we juxtapose the national distribution of income quintiles (Panel A) against educational attainment (Panel B).
 
 ```{python}
 #| label: fig-spatial-comparison
-#| fig-cap: "Bivariate Spatial Comparison: County Median Household Income Quintiles (Panel A) vs. Adult Higher Education Attainment (Panel B). The spatial alignment between high human capital and high median income reveals that modern economic returns are heavily tied to educated urban clusters."
+#| fig-cap: "Geographic Comparison of County Income Quintiles and Educational Attainment: County Median Household Income Quintiles (Panel A) vs. Adult Higher Education Attainment (Panel B). The spatial alignment between high human capital and high median income reveals that modern economic returns are heavily tied to educated urban clusters."
 #| fig-width: 10
-#| fig-height: 10.5
+#| fig-height: 8.2
 #| out-width: 100%
-#| fig-dpi: 150
+#| fig-dpi: 300
 
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 10.5))
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8.2))
 
 # Panel A: Income Quintiles (Horizontal legend below map)
 gdf.plot(
@@ -240,6 +243,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.12,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing"},
     legend_kwds={
         "loc": "upper center",
         "bbox_to_anchor": (0.5, -0.02),
@@ -268,6 +272,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.12,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing"},
     legend_kwds={
         "orientation": "horizontal",
         "label": "Adults with Bachelor's Degree or Higher (%)",
@@ -286,15 +291,14 @@ ax2.set_title(
 ax2.set_axis_off()
 
 fig.suptitle(
-    "The Spatial Congruence of Income and Human Capital Across America",
+    "Geographic Comparison of County Income Quintiles and Educational Attainment",
     fontsize=13,
     fontweight="bold",
     y=0.98
 )
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS. Notice how coastal corridors and Sunbelt tech hubs mirror high human capital,\n"
-    "while the Mississippi Delta and Central Appalachia exhibit entrenched multi-generational deprivation.",
+    "Source: U.S. Census Bureau 2015–2019 ACS 5-Year Estimates & 2020 Cartographic County Boundaries (NAD83 / Conus Albers).",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -302,15 +306,15 @@ fig.tight_layout(rect=[0, 0.03, 1, 0.96])
 plt.show()
 ```
 
-The visual congruence between Panels A and B is striking. In the knowledge economy, **skill-biased technological change** and **agglomeration externalities** (Moretti, 2012) create powerful geographic feedback loops. High-skilled workers sort into metropolitan clusters where knowledge spillovers increase productivity and wages. In turn, high local incomes bid up land prices and attract innovative firms, leaving rural regions devoid of both human capital and diversified tax bases.
+The visual congruence between Panels A and B is striking. While these descriptive maps cannot prove causation, economic theory suggests plausible explanations: in the modern knowledge economy, **skill-biased technological change** and **agglomeration externalities** (Moretti, 2012) may generate geographic sorting. High-skilled workers sort into metropolitan clusters where knowledge spillovers can enhance productivity and earnings, which in turn bids up local costs and leaves lower-density rural counties with thinner labor markets and lower tax bases.
 
 ```{python}
 #| label: fig-sorting-mechanism
-#| fig-cap: "The Sorting Mechanism: County Median Household Income vs. Higher Education Attainment across all 3,109 U.S. Counties, grouped by Census Region. Points are sized by 2020 county population."
+#| fig-cap: "County Median Household Income and Educational Attainment Across 3,107 Geographic Units in the Contiguous United States and Washington, D.C. Points are grouped by Census region and scaled by 2020 population."
 #| fig-width: 9.5
 #| fig-height: 5.5
 #| out-width: 100%
-#| fig-dpi: 150
+#| fig-dpi: 300
 
 fig, ax = plt.subplots(figsize=(9.5, 5.5))
 
@@ -338,7 +342,7 @@ for reg, sub in plot_df.groupby("census_region"):
     ax.plot(x_vals, m * x_vals + b, color=region_palette.get(reg, "#333333"), lw=1.8)
 
 ax.set_title(
-    "The Spatial Sorting Mechanism: Human Capital and Regional Income Disparities",
+    "Educational Attainment and County Household Income Across U.S. Regions",
     fontsize=12.5,
     fontweight="bold",
     pad=10
@@ -352,7 +356,7 @@ ax.legend(title="Census Region", frameon=True, fontsize=9.5)
 
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS. Points sized by 2020 county population. Regression lines fitted by Census region.",
+    "Source: U.S. Census Bureau 2015–2019 ACS 5-Year Estimates across 3,107 units in the contiguous U.S. and D.C. Points sized by 2020 county population.",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -360,13 +364,23 @@ fig.tight_layout(rect=[0, 0.03, 1, 1])
 plt.show()
 ```
 
-As depicted in @fig-sorting-mechanism, across every Census region, the relationship between educational attainment and median income is steep and positive. In counties where college degree attainment surpasses 40%, median household incomes routinely surpass \$90,000. Conversely, counties where degree attainment remains under 15%—concentrated primarily in rural Southern and Appalachian counties—incomes plateau below \$45,000.
+As illustrated in @fig-sorting-mechanism, county-level educational attainment is strongly and positively associated with median household income across all four Census regions. Counties where more than 40% of adults hold a bachelor's degree have a median county household income of approximately \$79,106, compared with approximately \$41,764 among counties where fewer than 15% hold a bachelor's degree. This substantial difference is consistent with the geographic concentration of human capital and agglomeration economies, although the descriptive relationship does not establish causality.
 
 Spatial analysis of U.S. county income data reveals three central takeaways:
 
-1. **Extreme Spatial Concentration**: Affluence is tightly concentrated along coastal corridors (the Northeast Megalopolis and Pacific Coast) and suburban rings of dynamic metropolitan areas, while severe poverty remains geographically entrenched in Central Appalachia and the rural Deep South (the Mississippi Delta and Black Belt).
-2. **A 7-to-1 Prosperity Divide**: The national income gap is not merely a household-level phenomenon; it is deeply geographic. Loudoun County, VA records median earnings 6.6 times higher than Holmes County, MS.
-3. **The Human Capital Engine**: Spatial income divergence is primarily mediated by human capital sorting and agglomeration economies. Where college-educated workers cluster, productivity and wages compound; where human capital is absent, local economies face structural decline.
+1. **Extreme Spatial Concentration**: High household income is tightly concentrated along coastal corridors (the Northeast Megalopolis and Pacific Coast) and suburban rings of dynamic metropolitan areas, while severe economic distress remains geographically entrenched in Central Appalachia and the rural Deep South (the Mississippi Delta and Black Belt).
+2. **A 7-to-1 Prosperity Divide**: The national income gap is not merely an individual-level phenomenon; it is deeply geographic. Loudoun County, VA records median household income approximately 6.6 times as high as Holmes County, MS.
+3. **Human Capital and Geographic Income Disparities**: Counties with greater concentrations of college-educated residents tend to have substantially higher median household incomes. These patterns are consistent with human capital sorting, agglomeration economies, and productivity differences across regions. However, the descriptive analysis cannot isolate their individual causal contributions.
 
 For policymakers, these spatial realities highlight the limitations of purely macroeconomic stimulus. Addressing geographic inequality requires **place-based economic policies**—including targeted investments in regional broadband, healthcare infrastructure, and post-secondary educational institutions—to build sustainable economic resilience in communities that have been historically left behind.
 
+{{< pagebreak >}}
+
+## References
+
+- Chetty, Raj, John N. Friedman, Nathaniel Hendren, Maggie R. Jones, and Sonya R. Porter. 2026. “The Opportunity Atlas: Mapping the Childhood Roots of Social Mobility.” *American Economic Review* 116 (1): 1–51.
+- Moretti, Enrico. 2012. *The New Geography of Jobs*. Boston: Houghton Mifflin Harcourt.
+- Roback, Jennifer. 1982. “Wages, Rents, and the Quality of Life.” *Journal of Political Economy* 90 (6): 1257–1278.
+- Rosen, Sherwin. 1979. “Wage-Based Indexes of Urban Quality of Life.” In *Current Issues in Urban Economics*, edited by Peter Mieszkowski and Mahlon Straszheim, 74–104. Baltimore: Johns Hopkins University Press.
+- U.S. Census Bureau. 2020. *Cartographic Boundary Files: Counties (cb_2020_us_county_500k)*. Washington, D.C.: U.S. Department of Commerce.
+- U.S. Census Bureau. 2019. *American Community Survey 2015–2019 5-Year Estimates*. Curated by the CORGIS Dataset Project (v3.0.0).

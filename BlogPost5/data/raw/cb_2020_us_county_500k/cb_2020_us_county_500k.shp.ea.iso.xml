@@ -9,16 +9,16 @@
                          xmlns:gmx="http://www.isotc211.org/2005/gmx"
                          xmlns:gfc="http://www.isotc211.org/2005/gfc">
    <gmx:name>
-      <gco:CharacterString>Feature Catalog for the 2024 County and Equivalent for United States Cartographic Boundary File</gco:CharacterString>
+      <gco:CharacterString>Feature Catalog for the 2020 Counties and Equivalent Areas Cartographic Boundary File</gco:CharacterString>
    </gmx:name>
    <gmx:scope>
       <gco:CharacterString>Counties and Equivalent Areas</gco:CharacterString>
    </gmx:scope>
    <gmx:versionNumber>
-      <gco:CharacterString>2025-05</gco:CharacterString>
+      <gco:CharacterString>2023-05</gco:CharacterString>
    </gmx:versionNumber>
    <gmx:versionDate>
-      <gco:Date>2025-05</gco:Date>
+      <gco:Date>2023-05</gco:Date>
    </gmx:versionDate>
    <gmx:language>
       <gco:CharacterString>eng; USA</gco:CharacterString>
@@ -30,7 +30,7 @@
    <gfc:producer>
       <gmd:CI_ResponsibleParty>
          <gmd:organisationName>
-            <gco:CharacterString>U.S. Department of Commerce, U.S. Census Bureau, Geography Division</gco:CharacterString>
+            <gco:CharacterString>U.S. Department of Commerce, U.S. Census Bureau, Geography Division, Customer Engagement Branch</gco:CharacterString>
          </gmd:organisationName>
          <gmd:contactInfo>
             <gmd:CI_Contact>
@@ -77,15 +77,15 @@
    <gfc:featureType>
       <gfc:FC_FeatureType>
          <gfc:typeName>
-            <gco:LocalName>cb_2024_us_county_500k.shp</gco:LocalName>
+            <gco:LocalName>cb_2020_us_county_500k.shp</gco:LocalName>
          </gfc:typeName>
          <gfc:definition>
-            <gco:CharacterString>County and Equivalent Entities (national)</gco:CharacterString>
+            <gco:CharacterString>Current County and Equivalent (national)</gco:CharacterString>
          </gfc:definition>
          <gfc:isAbstract>
             <gco:Boolean>false</gco:Boolean>
          </gfc:isAbstract>
-         <gfc:featureCatalogue uuidref="cb_2024_us_county_500k.shp.ea.iso.xml"/>
+         <gfc:featureCatalogue uuidref="cb_2020_us_county_500k.shp.ea.iso.xml"/>
          <gfc:carrierOfCharacteristics>
             <gfc:FC_FeatureAttribute>
                <gfc:memberName>
@@ -155,7 +155,7 @@
          <gfc:carrierOfCharacteristics>
             <gfc:FC_FeatureAttribute>
                <gfc:memberName>
-                  <gco:LocalName>GEOIDFQ</gco:LocalName>
+                  <gco:LocalName>AFFGEOID</gco:LocalName>
                </gfc:memberName>
                <gfc:definition>
                   <gco:CharacterString>American FactFinder summary level code + geovariant code + '00US' + GEOID</gco:CharacterString>
@@ -166,7 +166,7 @@
                <gfc:listedValue>
                   <gfc:FC_ListedValue>
                      <gfc:label>
-                        <gco:CharacterString>Fully Qualified GEOID</gco:CharacterString>
+                        <gco:CharacterString>American FactFinder geographic identifier</gco:CharacterString>
                      </gfc:label>
                      <gfc:definitionReference xlink:title="U.S Census Bureau"
                                               xlink:href="http://www.ngdc.noaa.gov/docucomp/eb139e38-ee29-4d59-b157-5e874d4420c4"/>

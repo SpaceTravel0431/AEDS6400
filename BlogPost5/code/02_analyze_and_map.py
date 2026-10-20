@@ -5,6 +5,7 @@ Script: 02_analyze_and_map.py
 Author: Jingyang Zuo
 Course: AEDS 6400: Computational Methods for Economists
 Topic:  GIS Spatial Analysis & Cartography (GeoPandas & Matplotlib)
+Source: U.S. Census Bureau Cartographic Boundaries (2020) & ACS (2015-2019)
 ==============================================================================
 """
 
@@ -39,7 +40,7 @@ gdf["median_household_income"] = pd.to_numeric(gdf["median_household_income"], e
 gdf["pct_bachelors"] = pd.to_numeric(gdf["pct_bachelors"], errors="coerce")
 gdf["population_2020"] = pd.to_numeric(gdf["population_2020"], errors="coerce")
 
-# Re-compute income quintiles to ensure clean labels
+# Re-compute income quintiles on valid observed values
 gdf["income_quintile"] = pd.qcut(
     gdf["median_household_income"].dropna(),
     q=5,
@@ -59,6 +60,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.15,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing data"},
     legend_kwds={
         "orientation": "horizontal",
         "label": "Median Household Income (USD)",
@@ -72,7 +74,7 @@ gdf.plot(
 
 ax.set_title(
     "Where Are High- and Low-Income Areas Concentrated in the United States?\n"
-    "U.S. County Median Household Income (Census ACS 5-Year Estimates, EPSG:5070 Albers)",
+    "U.S. County Median Household Income (2015-2019 ACS 5-Year Estimates, EPSG:5070 Albers)",
     fontsize=13,
     fontweight="bold",
     pad=12,
@@ -81,8 +83,7 @@ ax.set_title(
 
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS 5-Year Estimates & 2024 Cartographic County Boundaries.\n"
-    "Projected in NAD83 / Conus Albers (EPSG:5070). Cartography executed in Python with GeoPandas and Matplotlib.",
+    "Source: U.S. Census Bureau 2015-2019 ACS 5-Year Estimates & 2020 Cartographic County Boundaries (NAD83 / Conus Albers).",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -99,7 +100,7 @@ print(f"Figure 1 saved to: {fig1_file}")
 # ------------------------------------------------------------------------------
 print("Generating Figure 2: Bivariate Spatial Comparison Panels...")
 
-fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 11), dpi=300)
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8.2), dpi=300)
 
 # Panel A: Income Quintiles (Horizontal legend below map)
 gdf.plot(
@@ -109,6 +110,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.12,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing"},
     legend_kwds={
         "loc": "upper center",
         "bbox_to_anchor": (0.5, -0.02),
@@ -137,6 +139,7 @@ gdf.plot(
     legend=True,
     edgecolor="white",
     linewidth=0.12,
+    missing_kwds={"color": "#d9d9d9", "label": "Missing"},
     legend_kwds={
         "orientation": "horizontal",
         "label": "Adults with Bachelor's Degree or Higher (%)",
@@ -155,15 +158,14 @@ ax2.set_title(
 ax2.set_axis_off()
 
 fig.suptitle(
-    "The Spatial Congruence of Income and Human Capital Across America",
+    "Geographic Comparison of County Income Quintiles and Educational Attainment",
     fontsize=13,
     fontweight="bold",
     y=0.98
 )
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS. Notice how coastal corridors and Sunbelt tech hubs mirror high human capital,\n"
-    "while the Mississippi Delta and Central Appalachia exhibit entrenched multi-generational deprivation.",
+    "Source: U.S. Census Bureau 2015-2019 ACS 5-Year Estimates & 2020 Cartographic County Boundaries (NAD83 / Conus Albers).",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -204,7 +206,7 @@ for reg, sub in plot_df.groupby("census_region"):
     ax.plot(x_vals, m * x_vals + b, color=region_palette.get(reg, "#333333"), lw=1.8)
 
 ax.set_title(
-    "The Spatial Sorting Mechanism: Human Capital and Regional Income Disparities",
+    "Educational Attainment and County Household Income Across U.S. Regions",
     fontsize=13,
     fontweight="bold",
     pad=10
@@ -218,7 +220,7 @@ ax.legend(title="Census Region", frameon=True, fontsize=9.5)
 
 fig.text(
     0.5, 0.01,
-    "Source: U.S. Census Bureau ACS. Points sized by 2020 county population. Regression lines fitted by Census region.",
+    "Source: U.S. Census Bureau 2015-2019 ACS 5-Year Estimates across 3,107 continental units. Points sized by 2020 county population.",
     ha="center", fontsize=8, color="#555555"
 )
 
@@ -233,43 +235,18 @@ print(f"Figure 3 saved to: {fig3_file}")
 # ------------------------------------------------------------------------------
 print("Generating Summary Tables...")
 
-state_to_region = {
-    # Northeast
-    "CT": "Northeast", "ME": "Northeast", "MA": "Northeast", "NH": "Northeast",
-    "RI": "Northeast", "VT": "Northeast", "NJ": "Northeast", "NY": "Northeast", "PA": "Northeast",
-    # Midwest
-    "IL": "Midwest", "IN": "Midwest", "MI": "Midwest", "OH": "Midwest", "WI": "Midwest",
-    "IA": "Midwest", "KS": "Midwest", "MN": "Midwest", "MO": "Midwest", "NE": "Midwest",
-    "ND": "Midwest", "SD": "Midwest",
-    # South
-    "DE": "South", "FL": "South", "GA": "South", "MD": "South", "NC": "South", "SC": "South",
-    "VA": "South", "WV": "South", "AL": "South", "KY": "South", "MS": "South", "TN": "South",
-    "AR": "South", "LA": "South", "OK": "South", "TX": "South", "DC": "South",
-    # West
-    "AZ": "West", "CO": "West", "ID": "West", "MT": "West", "NV": "West", "NM": "West",
-    "UT": "West", "WY": "West", "AK": "West", "CA": "West", "HI": "West", "OR": "West", "WA": "West"
-}
+# Table 1: Regional Summary (computed from the valid continental sample matching the maps)
+valid_gdf = gdf.dropna(subset=["median_household_income", "census_region"]).copy()
 
-# Table 1: Regional Summary (computed from the full national ACS demographic dataset of 3,139 counties)
-demo_raw = pd.read_csv(RAW_DIR / "county_demographics.csv")
-demo_raw["census_region"] = demo_raw["State"].map(state_to_region)
-demo_raw["median_household_income"] = pd.to_numeric(demo_raw["Income.Median Houseold Income"], errors="coerce")
-demo_raw["pct_bachelors"] = pd.to_numeric(demo_raw["Education.Bachelor's Degree or Higher"], errors="coerce")
-demo_raw["population_2020"] = pd.to_numeric(demo_raw["Population.2020 Population"], errors="coerce")
-demo_raw = demo_raw.dropna(subset=["median_household_income"]).sort_values("median_household_income", ascending=True).reset_index(drop=True)
-
-n_counties = len(demo_raw)
-demo_raw["income_quintile"] = np.floor(np.arange(n_counties) * 5 / n_counties).astype(int) + 1
-
-tbl1 = demo_raw.groupby("census_region", as_index=False).apply(
+tbl1 = valid_gdf.groupby("census_region", as_index=False).apply(
     lambda g: pd.Series({
         "Counties": int(len(g)),
         "Total_Population": int(g["population_2020"].sum()),
         "Average_Median_Income": round(g["median_household_income"].mean()),
         "Median_County_Income": round(g["median_household_income"].median()),
         "Avg_Bachelors_Pct": round(g["pct_bachelors"].mean(), 1),
-        "Top_Quintile_Share": round(100 * (g["income_quintile"] == 5).mean(), 1),
-        "Bottom_Quintile_Share": round(100 * (g["income_quintile"] == 1).mean(), 1)
+        "Top_Quintile_Share": round(100 * (g["income_quintile"] == "Q5: Top 20%").mean(), 1),
+        "Bottom_Quintile_Share": round(100 * (g["income_quintile"] == "Q1: Bottom 20%").mean(), 1)
     }),
     include_groups=False
 ).sort_values(by="Average_Median_Income", ascending=False)
@@ -280,12 +257,12 @@ print(f"Table 1 saved to: {tbl1_file}")
 
 # Table 2: Top 10 and Bottom 10 Counties
 top10 = gdf.nlargest(10, "median_household_income")[
-    ["NAME", "STUSPS", "census_region", "median_household_income", "pct_bachelors", "population_2020"]
+    ["NAMELSAD", "STUSPS", "census_region", "median_household_income", "pct_bachelors", "population_2020"]
 ].copy()
 top10["Classification"] = "Top 10 Affluent"
 
 bot10 = gdf.nsmallest(10, "median_household_income")[
-    ["NAME", "STUSPS", "census_region", "median_household_income", "pct_bachelors", "population_2020"]
+    ["NAMELSAD", "STUSPS", "census_region", "median_household_income", "pct_bachelors", "population_2020"]
 ].copy()
 bot10["Classification"] = "Bottom 10 Distressed"
 

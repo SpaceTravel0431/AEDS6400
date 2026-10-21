@@ -1,0 +1,7 @@
+portfolio_tier,n_postings,median_salary,q25_salary,q75_salary,mean_salary
+Tier 0: Traditional BI / Office Only,44,115000,115000,115000,104965.90909090909
+Tier 1: Single Foundational Tool (SQL or Python),22,115000,115000,115000,111448.86363636363
+Tier 2: Core Data Stack (SQL + Python),1,115000,115000,115000,115000
+Tier 3A: Data Engineer (SQL + Python + Cloud/DE),7,115000,115000,115000,115000
+Tier 3B: Applied AI / DS (SQL + Python + AI/ML),5,115000,115000,135000,136000
+Tier 4: Full-Stack (SQL + Python + Cloud/DE + AI),9,110000,92500,115000,104166.66666666667

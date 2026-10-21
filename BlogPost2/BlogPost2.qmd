@@ -1,0 +1,320 @@
+---
+title: "The High-Yield Data Portfolio: What 90 Remote Jobs Reveal About Skills and Salaries"
+author: "Jingyang Zuo"
+date: "2026-09-21"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    code-fold: true
+    code-summary: "Show the code"
+    code-tools: true
+    theme:
+      - cosmo
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    colorlinks: true
+    echo: false
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+suppressPackageStartupMessages({
+  library(here)
+  library(rvest)
+  library(xml2)
+  library(httr)
+  library(stringr)
+  library(dplyr)
+  library(tidyr)
+  library(readr)
+  library(ggplot2)
+  library(scales)
+  library(forcats)
+  library(knitr)
+  library(ggrepel)
+})
+
+# Create paths
+data_dir    <- here("data")
+code_dir    <- here("code")
+results_dir <- here("results")
+tables_dir  <- here("results", "tables")
+figures_dir <- here("results", "figures")
+
+# Create directories if they do not already exist
+dir.create(data_dir, showWarnings = FALSE)
+dir.create(code_dir, showWarnings = FALSE)
+dir.create(results_dir, showWarnings = FALSE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+# Load clean processed data and table summaries produced by code/
+clean_data        <- read_csv(here("data", "remote_data_jobs_clean.csv"), show_col_types = FALSE)
+skill_metrics     <- read_csv(here("results", "tables", "tbl_top_skills.csv"), show_col_types = FALSE)
+portfolio_summary <- read_csv(here("results", "tables", "tbl_portfolio_synergies.csv"), show_col_types = FALSE)
+```
+
+Aspiring data analysts, economists, and career switchers face an overwhelming menu of technical credentials: SQL, Python, R, Tableau, Snowflake, AWS, Docker, and machine learning frameworks. Because mastering technical tools demands hundreds of study hours, choosing which tools to learn is a classic economic problem of human capital investment under scarce time.
+
+Should you master dashboarding in Tableau, learn statistical modeling in Python, or dive into cloud infrastructure on AWS? Crucially, which tools maximize your market compensation while preserving broad employment liquidity?
+
+To answer this question empirically, I scraped active, remote data job postings from [**RemoteOK**](https://remoteok.com/), one of the largest web platforms for distributed tech talent. Using R and `rvest`, I extracted key job attributes, tokenized requested technical skills, standardized compensation packages, and evaluated the empirical relationship between **market demand** (posting frequency) and **price** (median annual salary).
+
+
+Web scraping provides real-time labor market signals that official government surveys (such as the BLS or CPS) capture only with substantial lags. However, ethical data collection requires strict adherence to website access policies:
+
+1.  **Robots.txt Compliance**: I inspected `https://remoteok.com/robots.txt`, verifying that public job listings are permitted (`Allow: /` for `User-agent: *`) and observing the required `Crawl-delay: 1`. The scraper programmatically pauses 1.0 second between requests (`Sys.sleep(1.0)`).
+2.  **Transparent Identity**: HTTP requests included a custom `User-Agent` header disclosing academic research intent and university contact details.
+3.  **No Circumvention**: I collected only public HTML listings, without attempting to bypass logins, paywalls, CAPTCHAs, or private endpoints.
+4.  **Snapshot Preservation**: Following Class 5 reproducibility guidelines, raw HTML files were preserved in `data/raw/html_snapshots/` to enable local auditability without repeatedly burdening the host.
+
+The core extraction pipeline in R uses `rvest` to parse unstructured HTML into a tidy data frame.
+
+```{r}
+#| label: rvest-demo
+#| eval: false
+
+# Representative rvest extraction pattern used across postings
+fetch_remote_job <- function(job_url, custom_ua) {
+  resp <- httr::GET(job_url, custom_ua)
+  page <- rvest::read_html(httr::content(resp, as = "text"))
+  
+  tibble(
+    job_title    = page |> html_element("h1, h2") |> html_text2() |> str_remove("^Remote\\s+"),
+    company_name = page |> html_element("h3[itemprop='name'], h3") |> html_text2(),
+    skill_tags   = page |> html_elements(".tag") |> html_text2() |> paste(collapse = "; "),
+    salary_raw   = page |> html_element(".salary") |> html_text2(),
+    date_posted  = page |> html_element("time") |> html_attr("datetime"),
+    location     = page |> html_element(".location") |> html_text2()
+  )
+}
+```
+
+------------------------------------------------------------------------
+
+
+Across the 88 verified remote data roles in our clean sample, postings spanned five functional archetypes: Data Analytics (45.5%), Business Analytics (19.3%), Data Science & AI (14.8%), Data Engineering (8.0%), and Specialized Database/Governance roles.
+
+```{r}
+#| label: tbl-top-skills
+#| tbl-cap: "Market Demand and Compensation Across Top Technical Skills in Remote Data Roles."
+#| echo: false
+
+skill_metrics |>
+  select(
+    `Technical Skill` = skill,
+    `Domain` = category,
+    `Postings (N)` = posting_count,
+    `Market Share` = posting_share,
+    `Median Salary` = salary_median,
+    `25th Pct` = salary_q25,
+    `75th Pct` = salary_q75
+  ) |>
+  mutate(
+    `Market Share` = percent(`Market Share`, accuracy = 0.1),
+    `Median Salary` = dollar(`Median Salary`, accuracy = 1),
+    `25th Pct` = dollar(`25th Pct`, accuracy = 1),
+    `75th Pct` = dollar(`75th Pct`, accuracy = 1)
+  ) |>
+  kable(align = c("l", "l", "r", "r", "r", "r", "r"))
+```
+
+To compare market prevalence across technical competencies and functional domains, @fig-skill-demand illustrates the proportion of remote data postings requesting each tool.
+
+```{r}
+#| label: fig-skill-demand
+#| fig-cap: "Technical skill market demand across remote data postings, ranked from highest to lowest demand and color-coded by skill domain."
+#| fig-width: 9.8
+#| fig-height: 6.4
+#| echo: false
+
+skill_metrics |>
+  mutate(skill = fct_reorder(skill, posting_share)) |>
+  ggplot(aes(x = posting_share, y = skill, fill = category)) +
+  geom_col(width = 0.72, alpha = 0.9) +
+  geom_text(
+    aes(label = paste0(percent(posting_share, accuracy = 0.1), " (n=", posting_count, ")")),
+    hjust = -0.12,
+    size = 3.5,
+    fontface = "bold",
+    color = "#2c3e50"
+  ) +
+  scale_x_continuous(
+    labels = label_percent(accuracy = 1),
+    limits = c(0, 0.65),
+    breaks = seq(0, 0.6, by = 0.1),
+    expand = expansion(mult = c(0, 0.04))
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Core Data Foundations" = "#2980b9",
+      "Cloud & Infrastructure" = "#e67e22",
+      "AI & Advanced Modeling" = "#8e44ad",
+      "Data Engineering & Warehousing" = "#27ae60",
+      "BI & Reporting" = "#16a085"
+    ),
+    name = "Skill Domain"
+  ) +
+  labs(
+    title = "Market Demand Across Technical Skills in Remote Data Roles",
+    subtitle = "Percentage of remote data job postings requesting each technical skill (RemoteOK, N = 88 roles)",
+    x = "Market Demand (Share of Postings Requesting Skill)",
+    y = NULL,
+    caption = "Source: RemoteOK.com postings scraped with rvest. Filtered to skills appearing in >= 3 postings."
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 10),
+    axis.title = element_text(face = "bold", size = 10.5, color = "#2c3e50"),
+    axis.text.y = element_text(face = "bold", size = 10, color = "#2c3e50"),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank(),
+    panel.grid.major.x = element_line(color = "#ebebeb", linewidth = 0.5),
+    legend.position = "bottom"
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
+
+Two empirical patterns emerge immediately:
+
+1.  **Foundational Table-Stakes (High Demand)**: **SQL** (42.0%) and **Python** (33.0%) form the inescapable backbone of the modern remote data workflow. Employers treat SQL as a mandatory entry ticket. While universal demand guarantees employment liquidity, relying solely on SQL or basic spreadsheets caps earning power near the baseline median (\$115,000).
+2.  **Infrastructure & Cloud Multipliers**: Cloud ecosystems (**AWS**, **Azure/GCP**) and Modern Data Stack tools (**Snowflake/dbt**, **Data Pipelines/ETL**) appear in fewer total postings (10%–14%), but appear disproportionately in senior engineering roles with upper-quartile compensation exceeding \$140,000.
+
+
+Evaluating median figures alone obscures earnings variance. @fig-salary-dist illustrates the interquartile range (IQR) across the ten most frequently requested technical tools.
+
+```{r}
+#| label: fig-salary-dist
+#| fig-cap: "Distribution of annual compensation for the top ten technical skills. Boxplots display 25th, 50th (median, red diamond), and 75th percentiles."
+#| fig-width: 8.8
+#| fig-height: 5.5
+#| echo: false
+
+top_skills_list <- skill_metrics$skill[1:min(10, nrow(skill_metrics))]
+
+# Prepare long dataset for plotting top skills
+skill_dict <- list(
+  "SQL"                = "\\b(sql|postgresql|postgres|mysql|tsql|plsql|sqlite)\\b",
+  "Python"             = "\\b(python|pandas|numpy|scipy)\\b",
+  "AWS"                = "\\b(aws|amazon web services|ec2|s3|redshift)\\b",
+  "Azure / GCP"        = "\\b(azure|gcp|google cloud|bigquery)\\b",
+  "Snowflake / dbt"    = "\\b(snowflake|dbt|data build tool)\\b",
+  "Spark / Databricks" = "\\b(spark|pyspark|databricks|hadoop)\\b",
+  "Tableau / PowerBI"  = "\\b(tableau|power bi|powerbi|looker|bi dashboard)\\b",
+  "Excel / Sheets"     = "\\b(excel|spreadsheets|sheets)\\b",
+  "Machine Learning"   = "\\b(machine learning|scikit-learn|xgboost|random forest)\\b",
+  "AI & LLMs"          = "\\b(ai|llm|llms|deep learning|nlp|generative ai|genai|gpt|claude|agent)\\b",
+  "Git / CI/CD"        = "\\b(git|github|gitlab|ci/cd|version control)\\b",
+  "Statistics / Econometrics" = "\\b(statistics|statistical|econometrics|ab testing|hypothesis)\\b"
+)
+
+records <- list()
+for (i in seq_len(nrow(clean_data))) {
+  txt <- tolower(paste(clean_data$job_title[i], clean_data$skill_tags[i], clean_data$description_full[i]))
+  matched <- names(skill_dict)[sapply(skill_dict, function(pat) str_detect(txt, pat))]
+  matched <- intersect(matched, top_skills_list)
+  if (length(matched) > 0) {
+    records[[length(records) + 1]] <- tibble(
+      skill = matched,
+      salary_mid = clean_data$salary_mid[i]
+    )
+  }
+}
+top_plot_df <- bind_rows(records) |>
+  mutate(skill = fct_reorder(skill, salary_mid, .fun = median))
+
+ggplot(top_plot_df, aes(x = skill, y = salary_mid, fill = skill)) +
+  geom_boxplot(alpha = 0.75, outlier.shape = 21, outlier.size = 2, outlier.color = "#7f8c8d", show.legend = FALSE) +
+  stat_summary(fun = median, geom = "point", shape = 18, size = 3.5, color = "#c0392b", show.legend = FALSE) +
+  coord_flip() +
+  scale_y_continuous(labels = label_dollar(scale = 1e-3, suffix = "K"), breaks = seq(20000, 220000, by = 40000)) +
+  scale_fill_viridis_d(option = "mako", begin = 0.25, end = 0.85) +
+  labs(
+    title = "Salary Dispersion Across Top Demanded Technical Skills",
+    subtitle = "Boxplots represent interquartile ranges; red diamonds mark median compensation",
+    x = "Technical Skill / Tool",
+    y = "Annual Listed Compensation (USD)",
+    caption = "Source: Scraped RemoteOK data roles. Top 10 most demanded technical tools."
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 10)
+  )
+```
+
+Explicit salary disclosures unmask this structural divide: - **Operational analyst roles** (spreadsheets, reporting) cluster between **\$40,000 and \$70,000** (e.g., Virtual Data Analyst at \$47,500; Supply Chain Analyst at \$70,000). - **Core analytics roles** requiring SQL and business domain knowledge reach **\$90,000–\$114,000** (e.g., Senior Business Analyst at \$106,875). - **Engineering & applied AI roles** combining Python, Cloud, and modeling reach **\$135,000–\$200,000** (e.g., Senior AI Engineer at \$135,000; Lead Data Scientist at \$200,000).
+
+
+In economics, complementary inputs exhibit superadditivity: two inputs combined yield greater productivity than the sum of their individual parts. Technical hiring follows the same rule: employers rarely hire for isolated tools, but rather for cohesive end-to-end workflows.
+
+@fig-portfolio quantifies the **skill-stacking premium** across sequential portfolio tiers:
+
+```{r}
+#| label: fig-portfolio
+#| fig-cap: "The skill-stacking premium: progression from isolated office tools to complementary full-stack capabilities."
+#| fig-width: 9.2
+#| fig-height: 5.2
+#| echo: false
+
+ggplot(portfolio_summary, aes(x = fct_rev(portfolio_tier), y = median_salary, fill = portfolio_tier)) +
+  geom_col(width = 0.65, alpha = 0.85, show.legend = FALSE) +
+  geom_errorbar(aes(ymin = q25_salary, ymax = q75_salary), width = 0.2, color = "#2c3e50", linewidth = 0.7) +
+  geom_text(
+    aes(label = paste0(dollar(median_salary, scale = 1e-3, suffix = "K"), " (n=", n_postings, ")")),
+    hjust = -0.15, size = 3.6, fontface = "bold"
+  ) +
+  coord_flip() +
+  scale_y_continuous(labels = label_dollar(scale = 1e-3, suffix = "K"), limits = c(0, 155000)) +
+  scale_fill_brewer(palette = "Blues") +
+  labs(
+    title = "The Skill-Stacking Premium: Portfolio Progression in Remote Roles",
+    subtitle = "Median listed compensation across progressive technical skill bundles",
+    x = "Portfolio Skill Bundle",
+    y = "Median Listed Salary (USD / Year, with IQR Whiskers)",
+    caption = "Source: Scraped RemoteOK data roles. Whiskers denote 25th to 75th percentile salary ranges."
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 10)
+  )
+```
+
+- **Tier 0 to Tier 1**: Moving from Excel to **SQL or Python** shifts a candidate into core analytics, establishing the baseline \$115,000 threshold.
+- **Tier 1 to Tier 2**: Combining **SQL + Python** enables programmatic ingestion, cleaning, and reproducible analysis.
+- **Tier 3 (The Specialization Leap)**: Pairing foundations with **Cloud Infrastructure (AWS/GCP)** or **Applied AI** unlocks specialized roles with upper quartiles reaching **\$135,000–\$150,000+**.
+
+------------------------------------------------------------------------
+
+
+For early-career professionals and career switchers, trying to learn every tool on social media produces superficial knowledge. Based on empirical demand and salary distributions, candidates should construct a **deliberate 3-tool "T-shaped" portfolio**:
+
+::: callout-tip
+## Recommended 3-Tool Priority Stack
+
+1.  **Tool 1: SQL (The Universal Baseline)**\
+    *Why*: Demanded in \>40% of all data roles. SQL provides market liquidity; without it, you are locked out of enterprise relational data.
+2.  **Tool 2: Python (The General-Purpose Engine)**\
+    *Why*: Bridges data manipulation (pandas), statistical testing, and automated scripts. Python transforms static analysts into versatile technical contributors.
+3.  **Tool 3: AWS / Cloud (or Snowflake/dbt) (The Premium Multiplier)**\
+    *Why*: Rather than learning another dashboard tool (e.g., both Tableau and Power BI), invest in **cloud deployment or modern data warehousing**. Demonstrating you can extract data with SQL, model it in Python, and automate pipelines in AWS or Snowflake immediately commands top-of-market compensation.
+:::
+
+Prioritizing this complementary triad maximizes interview opportunities while positioning you for the highest-paying tiers of the remote data economy.

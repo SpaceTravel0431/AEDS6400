@@ -1,0 +1,421 @@
+---
+title: "Diverging Destinies: How Labor Force Participation Changed Across U.S. Age Groups"
+author: "Jingyang Zuo"
+date: "2026-10-21"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    code-fold: true
+    code-summary: "Show the code"
+    code-tools: true
+    theme:
+      - cosmo
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    execute:
+      echo: true
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    colorlinks: true
+    execute:
+      echo: false
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+suppressPackageStartupMessages({
+  library(here)
+  library(readr)
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(scales)
+  library(forcats)
+  library(knitr)
+  library(grid)
+})
+
+# Path definitions
+data_dir    <- here("data")
+derived_dir <- here("data", "derived")
+results_dir <- here("results")
+tables_dir  <- here("results", "tables")
+figures_dir <- here("results", "figures")
+
+dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Load clean processed datasets produced by code/02_clean_and_visualize.R
+cps_lfp     <- read_csv(here("data", "derived", "cps_lfp_clean.csv"), show_col_types = FALSE) |>
+  mutate(weighted_lfpr = weighted_lfp)
+cps_gender  <- read_csv(here("data", "derived", "cps_lfp_gender_age.csv"), show_col_types = FALSE)
+cps_educ    <- read_csv(here("data", "derived", "cps_educ_gradient_2024.csv"), show_col_types = FALSE) |>
+  mutate(
+    educ_cat = factor(
+      educ_cat,
+      levels = c("Less than HS", "High School", "Some College/Assoc", "Bachelor or Higher")
+    ),
+    age_group = factor(
+      age_group,
+      levels = c("16-24 Youth", "25-54 Prime-Age", "55-64 Mature", "65+ Older")
+    )
+  )
+tbl_weights <- read_csv(here("results", "tables", "tbl_unweighted_vs_weighted.csv"), show_col_types = FALSE)
+tbl_summary <- read_csv(here("results", "tables", "tbl_lfp_summary_by_age.csv"), show_col_types = FALSE)
+tbl_decomp  <- read_csv(here("results", "tables", "tbl_shift_share_decomposition.csv"), show_col_types = FALSE)
+```
+
+Headline U.S. labor market reports routinely highlight a single aggregate metric: the **Labor Force Participation Rate (LFPR)**. Between March 2000 (when it reached 67.2%) and March 2024, the aggregate LFPR in the March Basic Monthly CPS fell by 4.2 percentage points to 63.0%. Commentators often view this secular decline as evidence of structural economic decay or widespread worker detachment.
+
+Yet this aggregate narrative masks an economic paradox: in March 2024, **prime-age labor force participation (ages 25–54) reached 83.7%**, matching its highest benchmark level in over two decades. How can the core engine of the American workforce operate near full capacity while the headline rate remains depressed?
+
+The answer lies in **demographic aggregation**. Beneath the headline average sit powerful cross-currents: declining youth participation, expanding prime-age female attachment, delayed retirement among older Americans, and a massive compositional shift as the Baby Boom generation ages.
+
+To investigate this question empirically, I analyze microdata from the **Current Population Survey (CPS)** harmonized by [**IPUMS CPS**](https://cps.ipums.org/cps/). The CPS is a monthly survey of approximately 60,000 households conducted jointly by the U.S. Census Bureau and the Bureau of Labor Statistics (BLS). Because the CPS relies on a complex, stratified multistage cluster sample, **person-level survey weights (`WTFINL`) are essential**. Each respondent receives a weight reflecting inverse selection probabilities, adjusted for nonresponse and post-stratified to independent Census population controls.
+
+When calculating the population participation rate, an unweighted sample mean treats every survey respondent identically:
+
+$$
+\text{LFPR}_{\text{unweighted}} = \frac{1}{n} \sum_{i=1}^n \mathbb{I}(\text{LABFORCE}_i = 2)
+$$
+
+Differences between unweighted sample proportions and weighted population estimates arise from differential sampling probabilities, nonresponse adjustments, and post-stratification to Census population controls. As a result, older adults are overrepresented in the unweighted sample relative to the target population, whereas younger adults are underrepresented. To accurately reflect the U.S. civilian noninstitutional population aged 16 and older, we must compute the survey-weighted mean:
+
+$$
+\text{LFPR}_{\text{weighted}} = \frac{\sum_{i=1}^n w_i \cdot \mathbb{I}(\text{LABFORCE}_i = 2)}{\sum_{i=1}^n w_i}
+$$
+
+where $w_i = \text{WTFINL}_i$ and $\text{LABFORCE} = 2$ indicates an individual who is employed or actively seeking work.
+
+```{r}
+#| label: tbl-weights-comparison
+#| tbl-cap: "Comparing Unweighted Sample Proportions with WTFINL-Weighted Population Estimates (March 2024 Cross-Section)."
+#| echo: false
+
+tbl_weights |>
+  select(
+    `Demographic Group` = demographic_group,
+    `Sample Count (N)` = sample_count_unweighted,
+    `Sample Share` = sample_share_unweighted,
+    `Population Share (Weighted)` = population_share_weighted,
+    `Unweighted LFPR` = unweighted_lfpr,
+    `Weighted LFPR` = weighted_lfpr,
+    `Weighting Bias (pp)` = weighting_bias_pp
+  ) |>
+  mutate(
+    `Sample Count (N)` = comma(`Sample Count (N)`),
+    `Sample Share` = percent(`Sample Share`, accuracy = 0.1),
+    `Population Share (Weighted)` = percent(`Population Share (Weighted)`, accuracy = 0.1),
+    `Unweighted LFPR` = percent(`Unweighted LFPR`, accuracy = 0.1),
+    `Weighted LFPR` = percent(`Weighted LFPR`, accuracy = 0.1),
+    `Weighting Bias (pp)` = sprintf("%+.1f pp", `Weighting Bias (pp)`)
+  ) |>
+  kable(align = c("l", "r", "r", "r", "r", "r", "r"))
+```
+
+As shown in @tbl-weights-comparison, unweighted calculations understate aggregate participation by **2.4 percentage points** (60.6% unweighted vs. 63.0% weighted in March 2024). Older Americans (65+) comprise 26.6% of the raw sample but 22.1% of the weighted population. Weighting is therefore indispensable: it defines the correct population estimand.
+
+## Divergent Labor Supply Across Generations
+
+To examine long-run labor supply, @fig-lfp-trends tracks weighted participation across four standard BLS age brackets across nine selected March benchmark years (1994–2024): Youth (16–24), Prime-Age (25–54), Mature (55–64), and Older Workers (65+). Lines connect observed March benchmark estimates rather than representing continuous annual series.
+
+```{r}
+#| label: fig-lfp-trends
+#| fig-cap: "U.S. labor force participation rates by age group across nine March benchmark years (1994–2024). Point estimates are survey-weighted (WTFINL) from IPUMS CPS March Basic Monthly microdata, with lines connecting observed years. Shaded bands denote NBER recessions."
+#| fig-width: 9.5
+#| fig-height: 5.8
+
+recessions <- tibble(
+  xmin = c(2001.2, 2007.9, 2020.1),
+  xmax = c(2001.9, 2009.5, 2020.3)
+)
+
+cps_lfp_ordered <- cps_lfp |>
+  mutate(
+    age_group = factor(
+      age_group,
+      levels = c("25-54 Prime-Age", "Overall (16+)", "16-24 Youth", "55-64 Mature", "65+ Older")
+    )
+  )
+
+ggplot() +
+  geom_rect(
+    data = recessions,
+    aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+    fill = "#7f8c8d", alpha = 0.2, inherit.aes = FALSE
+  ) +
+  geom_line(
+    data = cps_lfp_ordered,
+    aes(x = year, y = weighted_lfpr, color = age_group, linetype = age_group),
+    linewidth = 1.15
+  ) +
+  geom_point(
+    data = cps_lfp_ordered,
+    aes(x = year, y = weighted_lfpr, color = age_group),
+    size = 2.4
+  ) +
+  scale_color_manual(
+    values = c(
+      "25-54 Prime-Age" = "#1f77b4",
+      "Overall (16+)"   = "#2c3e50",
+      "16-24 Youth"     = "#e74c3c",
+      "55-64 Mature"    = "#27ae60",
+      "65+ Older"       = "#8e44ad"
+    ),
+    name = "Demographic Group"
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "25-54 Prime-Age" = "solid",
+      "Overall (16+)"   = "dashed",
+      "16-24 Youth"     = "solid",
+      "55-64 Mature"    = "solid",
+      "65+ Older"       = "solid"
+    ),
+    name = "Demographic Group"
+  ) +
+  scale_y_continuous(
+    labels = label_percent(accuracy = 1),
+    limits = c(0.10, 0.90),
+    breaks = seq(0.10, 0.90, by = 0.10)
+  ) +
+  scale_x_continuous(breaks = c(1994, 2000, 2004, 2008, 2010, 2014, 2018, 2021, 2024)) +
+  annotate("text", x = 2008.7, y = 0.88, label = "Great Recession", size = 3.2, fontface = "italic", color = "#555555") +
+  annotate("text", x = 2021.0, y = 0.48, label = "COVID Shock", size = 3.0, fontface = "italic", color = "#555555") +
+  labs(
+    title = "Diverging Destinies: U.S. Labor Force Participation Rates by Age Group (1994–2024)",
+    subtitle = "March Basic Monthly CPS weighted estimates (WTFINL) across nine benchmark years; lines connect observed years; shaded bars denote NBER recessions",
+    x = "Survey Year",
+    y = "Labor Force Participation Rate (%)",
+    caption = "Source: IPUMS Current Population Survey (March 1994–2024). Sample universe: Civilian noninstitutional population aged 16+."
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 10.2, margin = margin(b = 10)),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  ) +
+  guides(color = guide_legend(nrow = 1, byrow = TRUE))
+```
+
+Three distinct patterns emerge across the nine observed March benchmark years:
+
+1. **Secular Youth Decline**: Youth participation fell from 63.6% in March 1994 to 56.2% in March 2024 (-7.4 pp). In the labor economics literature, researchers hypothesize that this decline is associated with human capital accumulation: rising secondary and postsecondary school enrollment may delay entry into the labor force rather than reflecting persistent economic distress.
+2. **Prime-Age Cyclical Sensitivity**: Prime-age participation reached a post-recession low among sampled years at 81.1% in March 2014, and stood at 81.5% in March 2021 following the sharp 2020 COVID recession. Yet fueled by strong post-pandemic labor demand, it rebounded to 83.7% in March 2024, matching its March 1994 benchmark (83.5%).
+3. **The Rise of Older Workers**: Participation among mature workers (55–64) climbed from 56.5% in March 1994 to 66.9% in March 2024 (+10.4 pp), while participation for Americans aged 65+ grew from 12.2% to 19.9% (+7.7 pp). Leading hypotheses in the empirical literature attribute this increase to transitions from defined-benefit pensions to defined-contribution 401(k) plans, upward adjustments in the Social Security Full Retirement Age, increased longevity, and shifts toward less physically demanding jobs.
+
+To examine within-cohort heterogeneity, @fig-heterogeneity examines differences by **gender** over time (Panel A) and the **educational gradient** across generations in 2024 (Panel B).
+
+```{r}
+#| label: fig-heterogeneity
+#| fig-cap: "Panel A tracks gender divergence in prime-age (25–54) and mature (55–64) participation across March benchmark years (1994–2024). Panel B compares labor force participation across educational attainment categories within each age group in March 2024."
+#| fig-width: 10
+#| fig-height: 9.0
+
+p2a <- ggplot(cps_gender, aes(x = year, y = weighted_lfpr, color = subgroup)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.0) +
+  scale_color_manual(
+    values = c(
+      "Prime-Age Men (25-54)"   = "#1f77b4",
+      "Prime-Age Women (25-54)" = "#e91e63",
+      "Mature Men (55-64)"      = "#27ae60",
+      "Mature Women (55-64)"    = "#9b59b6"
+    ),
+    name = "Subgroup"
+  ) +
+  scale_y_continuous(
+    labels = label_percent(accuracy = 1),
+    limits = c(0.45, 0.95),
+    breaks = seq(0.45, 0.95, by = 0.10)
+  ) +
+  scale_x_continuous(breaks = c(1994, 2000, 2004, 2008, 2010, 2014, 2018, 2021, 2024)) +
+  labs(
+    title = "Panel A: Gender Divergence in Prime-Age and Mature Workers (1994–2024)",
+    subtitle = "Rising female participation cushioned prime-age male decline and propelled the surge among mature workers",
+    x = "Survey Year",
+    y = "Participation Rate (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", size = 11.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 9),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  ) +
+  guides(color = guide_legend(nrow = 1, byrow = TRUE))
+
+p2b <- ggplot(cps_educ, aes(x = age_group, y = weighted_lfpr, fill = educ_cat)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(
+    aes(label = percent(weighted_lfpr, accuracy = 0.1)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.4, size = 3.2, fontface = "bold"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Less than HS"        = "#e67e22",
+      "High School"         = "#95a5a6",
+      "Some College/Assoc"  = "#3498db",
+      "Bachelor or Higher"  = "#2c3e50"
+    ),
+    name = "Educational Attainment"
+  ) +
+  scale_y_continuous(
+    labels = label_percent(accuracy = 1),
+    limits = c(0, 1.0),
+    breaks = seq(0, 1.0, by = 0.20)
+  ) +
+  labs(
+    title = "Panel B: The Educational Gradient in Participation across Generations (2024)",
+    subtitle = "Higher educational attainment is strongly associated with greater labor market attachment across every stage of the life cycle",
+    x = "Age Group",
+    y = "Participation Rate (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", size = 11.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 9),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  ) +
+  guides(fill = guide_legend(nrow = 1, byrow = TRUE))
+
+grid.newpage()
+pushViewport(viewport(layout = grid.layout(2, 1, heights = unit(c(1, 1), "null"))))
+print(p2a, vp = viewport(layout.pos.row = 1, layout.pos.col = 1))
+print(p2b, vp = viewport(layout.pos.row = 2, layout.pos.col = 1))
+```
+
+Two notable patterns emerge from @fig-heterogeneity:
+
+- **Gender Dynamics**: In Panel A, prime-age male participation underwent a secular decline from 91.9% in March 1994 to 89.3% in March 2024 (-2.6 pp), consistent with hypotheses regarding manufacturing automation and trade competition. In contrast, prime-age women reached a peak among sampled benchmark years of 78.2% in March 2024, supported by expanding career opportunities and flexible work arrangements. Among mature workers (55–64), women drove the bulk of participation growth, surging 12.8 percentage points (48.9% to 61.7%), compared to 7.4 pp for men (64.9% to 72.3%).
+- **The Educational Gradient**: In Panel B, educational attainment is strongly associated with large participation differentials across every cohort. In March 2024, prime-age adults with a bachelor's degree participated at 89.5%, compared to 67.1% for those without a high school diploma (a 22.4 pp gap). Among adults aged 65+, college graduates were twice as likely to remain active (25.0%) as non-high school graduates (12.5%).
+
+## Resolving the Paradox: Shift-Share Decomposition
+
+Why did aggregate participation fall by 4.19 percentage points between March 2000 and March 2024 even as prime-age participation rebounded and older adults worked longer?
+
+We evaluate this via the **Kitagawa (1955) / Oaxaca-Blinder Shift-Share Decomposition**. Aggregate participation is $\text{LFPR}_t = \sum_g \omega_{gt} p_{gt}$, where $\omega_{gt}$ is the population share and $p_{gt}$ is the participation rate of age group $g$. Between 2000 ($t=0$) and 2024 ($t=1$), the change decomposes into an accounting identity separating demographic shifts from within-group rate changes:
+
+$$
+\Delta \text{LFPR} = \underbrace{\sum_g \bar{p}_g \Delta \omega_g}_{\text{Demographic Composition Effect (Aging)}} + \underbrace{\sum_g \bar{\omega}_g \Delta p_g}_{\text{Within-Group Rate Effect (Behavior)}}
+$$
+
+where $\bar{p}_g = \frac{p_{g0} + p_{g1}}{2}$ and $\bar{\omega}_g = \frac{\omega_{g0} + \omega_{g1}}{2}$.
+
+```{r}
+#| label: tbl-decomposition
+#| tbl-cap: "Shift-Share Demographic Accounting Decomposition of Aggregate U.S. LFPR Change between March 2000 and March 2024."
+#| echo: false
+
+tbl_decomp |>
+  select(
+    `Age Bracket` = age_group,
+    `2000 Share` = share_2000,
+    `2024 Share` = share_2024,
+    `2000 LFPR` = lfpr_2000,
+    `2024 LFPR` = lfpr_2024,
+    `Composition Effect (pp)` = composition_effect,
+    `Rate Effect (pp)` = rate_effect,
+    `Total Contribution (pp)` = total_contribution
+  ) |>
+  mutate(
+    `2000 Share` = percent(`2000 Share`, accuracy = 0.1),
+    `2024 Share` = percent(`2024 Share`, accuracy = 0.1),
+    `2000 LFPR` = percent(`2000 LFPR`, accuracy = 0.1),
+    `2024 LFPR` = percent(`2024 LFPR`, accuracy = 0.1),
+    `Composition Effect (pp)` = sprintf("%+.2f pp", `Composition Effect (pp)` * 100),
+    `Rate Effect (pp)` = sprintf("%+.2f pp", `Rate Effect (pp)` * 100),
+    `Total Contribution (pp)` = sprintf("%+.2f pp", `Total Contribution (pp)` * 100)
+  ) |>
+  kable(align = c("l", "r", "r", "r", "r", "r", "r", "r"))
+```
+
+```{r}
+#| label: fig-decomposition
+#| fig-cap: "Shift-Share Accounting Decomposition of the -4.19 percentage point change in U.S. aggregate LFPR from March 2000 to March 2024. Red bars show demographic composition contributions; blue bars show within-group rate contributions."
+#| fig-width: 9.5
+#| fig-height: 6.0
+
+decomp_plot_data <- tbl_decomp |>
+  select(age_group, composition_effect, rate_effect) |>
+  pivot_longer(
+    cols = c(composition_effect, rate_effect),
+    names_to = "component",
+    values_to = "effect_pp"
+  ) |>
+  mutate(
+    effect_pp = effect_pp * 100,
+    component_label = if_else(
+      component == "composition_effect",
+      "Between-Group Demographic Aging (Composition Effect: -4.70 pp)",
+      "Within-Group Behavioral Change (Rate Effect: +0.51 pp)"
+    ),
+    age_group = factor(
+      age_group,
+      levels = c("Total (All Ages)", "65+ Older", "55-64 Mature", "25-54 Prime-Age", "16-24 Youth")
+    )
+  )
+
+ggplot(decomp_plot_data, aes(x = age_group, y = effect_pp, fill = component_label)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.65) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "#333333", linewidth = 0.6) +
+  geom_text(
+    aes(
+      label = sprintf("%+.2f pp", effect_pp),
+      vjust = if_else(effect_pp >= 0, -0.4, 1.3)
+    ),
+    position = position_dodge(width = 0.75),
+    size = 3.3, fontface = "bold"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Between-Group Demographic Aging (Composition Effect: -4.70 pp)" = "#d9534f",
+      "Within-Group Behavioral Change (Rate Effect: +0.51 pp)"         = "#2980b9"
+    ),
+    name = "Decomposition Component"
+  ) +
+  scale_y_continuous(
+    labels = function(x) paste0(x, " pp"),
+    limits = c(-8.5, 3.5),
+    breaks = seq(-8, 3, by = 2)
+  ) +
+  labs(
+    title = "Resolving the Paradox: Demographic Decomposition of U.S. LFPR (2000–2024)",
+    subtitle = "Accounting decomposition of the -4.19 pp drop (Kitagawa-Oaxaca-Blinder midpoint): Population aging explains 112% of the aggregate decline",
+    x = "Age Bracket",
+    y = "Contribution to Aggregate LFPR Change (Percentage Points)",
+    caption = "Source: IPUMS CPS Microdata (March 2000 vs. March 2024, WTFINL weights). Note: This shift-share accounting decomposition quantifies demographic vs. within-group rate contributions;\nit does not isolate causal effects of aging. Midpoint formula: Delta LFPR = Sum p_bar * Delta omega + Sum omega_bar * Delta p."
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 13.5, color = "#1a252f"),
+    plot.subtitle = element_text(color = "#555555", size = 10, margin = margin(b = 10)),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    plot.caption = element_text(color = "#666666", size = 8.5, margin = margin(t = 12))
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
+
+The accounting decomposition in @tbl-decomposition and @fig-decomposition yields two central findings:
+
+1. **Within-Group Behavioral Rate Effect (+0.51 pp)**: Using the midpoint decomposition, changes in age-specific participation rates contributed +0.51 percentage points to aggregate participation, partially offsetting the −4.70 percentage-point demographic composition effect. If the age distribution had instead remained fixed at its 2000 levels, applying the 2024 age-specific participation rates would have raised aggregate participation from 67.23% to approximately 67.31%, an increase of only 0.08 percentage points.
+2. **Demographic Aging Composition Effect (-4.70 pp)**: Shifts across age cohorts exerted a -4.70 percentage-point drag, accounting for 112.2% of the net 4.19 percentage-point decline. Specifically, prime-age adults shrank from 56.7% to 48.0% of the population (contributing -7.38 pp), while older adults (65+) expanded from 15.8% to 22.1%, shifting millions into a lower-participation lifecycle bracket.
+
+**The Economic Takeaway**: The decline in aggregate U.S. labor force participation between March 2000 and March 2024 was driven predominantly by changes in the population's age composition. The midpoint decomposition attributes −4.70 percentage points to demographic composition and +0.51 percentage points to changes in age-specific participation rates. Although youth and prime-age participation declined, increases among older age groups partially offset those losses. Aggregate participation therefore cannot be interpreted reliably without accounting for demographic changes.

@@ -1,0 +1,2 @@
+source,source_url,accessed_at,last_verified_at,collection,extract_description,samples,variables,sample_universe
+IPUMS CPS (Minnesota Population Center),https://cps.ipums.org/cps/,2026-10-21 19:39:34 CST,2026-10-21 21:23:19 CST,cps,IPUMS CPS LFP Across Age Groups 1994-2024 (March Basic Monthly),"cps1994_03b, cps2000_03b, cps2004_03b, cps2008_03b, cps2010_03b, cps2014_03b, cps2018_03b, cps2021_03b, cps2024_03b","YEAR, MONTH, SERIAL, PERNUM, WTFINL, AGE, SEX, EDUC, EMPSTAT, LABFORCE",Civilian noninstitutional population aged 16+ (in analysis; raw CPS extract covers all ages)

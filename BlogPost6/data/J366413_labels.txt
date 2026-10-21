@@ -1,0 +1,59 @@
+****** PSID DATA CENTER ************************* 
+****** Variable labels for JobID = 366413 ******* 
+
+Variable    Labels
+
+ER30000    RELEASE NUMBER                          
+ER30001    1968 INTERVIEW NUMBER                   
+ER30002    PERSON NUMBER                         68
+ER32000    SEX OF INDIVIDUAL                       
+ER32006    WHETHER SAMPLE OR NONSAMPLE             
+ER32009    1968 ID OF MOTHER                       
+ER32010    PERSON # OF MOTHER                      
+ER32016    1968 ID OF FATHER                       
+ER32017    PERSON # OF FATHER                      
+ER32018    YEAR FATHER BORN                        
+V6901      RELEASE NUMBER                          
+V7412      TOT FAM $ Y 79                          
+ER30313    1980 INTERVIEW NUMBER                   
+ER30314    SEQUENCE NUMBER                       80
+ER30315    RELATIONSHIP TO HEAD                  80
+V7501      RELEASE NUMBER                          
+V8065      TOT FAM $ $  Y 80                       
+ER30343    1981 INTERVIEW NUMBER                   
+ER30344    SEQUENCE NUMBER                       81
+ER30345    RELATIONSHIP TO HEAD                  81
+V8201      RELEASE NUMBER                          
+V8689      TOT FAM $ $  Y 81                       
+ER30373    1982 INTERVIEW NUMBER                   
+ER30374    SEQUENCE NUMBER                       82
+ER30375    RELATIONSHIP TO HEAD                  82
+V8801      RELEASE NUMBER                          
+V9375      TOT FAM MONEY Y 82                      
+ER30399    1983 INTERVIEW NUMBER                   
+ER30400    SEQUENCE NUMBER                       83
+ER30401    RELATIONSHIP TO HEAD                  83
+V10001     RELEASE NUMBER                          
+V11022     TOT FAM MONEY Y 83                      
+ER30429    1984 INTERVIEW NUMBER                   
+ER30430    SEQUENCE NUMBER                       84
+ER30431    RELATIONSHIP TO HEAD                  84
+ER60001    RELEASE NUMBER                          
+ER65349    TOTAL FAMILY INCOME-2014                
+ER34301    2015 INTERVIEW NUMBER                   
+ER34302    SEQUENCE NUMBER                       15
+ER34303    RELATION TO HEAD                      15
+ER66001    RELEASE NUMBER                          
+ER71426    TOTAL FAMILY INCOME-2016                
+ER34501    2017 INTERVIEW NUMBER                   
+ER34502    SEQUENCE NUMBER                       17
+ER34503    RELATION TO REFERENCE PERSON          17
+ER34504    AGE OF INDIVIDUAL                     17
+ER72001    RELEASE NUMBER                          
+ER77448    TOTAL FAMILY INCOME-2018                
+ER34701    2019 INTERVIEW NUMBER                   
+ER34702    SEQUENCE NUMBER                       19
+ER34703    RELATION TO REFERENCE PERSON          19
+ER34704    AGE OF INDIVIDUAL                     19
+
+*** End of labels ******************************* 

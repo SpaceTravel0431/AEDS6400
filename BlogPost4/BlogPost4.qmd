@@ -1,0 +1,514 @@
+---
+title: "The Shifting Phillips Curve: How Inflation and Unemployment Have Evolved Together in the Post-War U.S. Economy"
+author: "Jingyang Zuo"
+date: "2026-10-02"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    code-fold: true
+    code-summary: "Show the code"
+    code-tools: true
+    theme:
+      - cosmo
+      - brand
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    execute:
+      echo: true
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    colorlinks: true
+    execute:
+      echo: false
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+suppressPackageStartupMessages({
+  library(here)
+  library(readr)
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(scales)
+  library(knitr)
+  library(patchwork)
+  library(zoo)
+  library(ggrepel)
+})
+
+# Path definitions
+base_dir    <- if (dir.exists("data")) "." else if (dir.exists(here("BlogPost4", "data"))) here("BlogPost4") else if (dir.exists(here("4", "data"))) here("4") else here()
+data_dir    <- file.path(base_dir, "data")
+raw_dir     <- file.path(base_dir, "data", "raw")
+derived_dir <- file.path(base_dir, "data", "derived")
+tbl_dir     <- file.path(base_dir, "results", "tables")
+fig_dir     <- file.path(base_dir, "results", "figures")
+
+# Load processed data and artifacts
+macro_clean     <- read_csv(file.path(derived_dir, "macro_clean.csv"), show_col_types = FALSE)
+metadata_df     <- read_csv(file.path(raw_dir, "metadata.csv"), show_col_types = FALSE)
+tbl_summary     <- read_csv(file.path(tbl_dir, "tbl_macro_summary_by_era.csv"), show_col_types = FALSE)
+tbl_regressions <- read_csv(file.path(tbl_dir, "tbl_phillips_curve_regressions.csv"), show_col_types = FALSE)
+```
+
+No relationship in modern macroeconomics has provoked more intellectual controversy, policy experimentation, and theoretical revolution than the **Phillips Curve**—the empirical trade-off between inflation and unemployment. 
+
+At the center of the Federal Reserve's dual mandate under the Humphrey-Hawkins Act of 1978 sits the joint optimization of **maximum sustainable employment** and **price stability**. In the 1960s, prominent economists believed this mandate could be managed via an exploitable, static policy menu: accepting slightly higher inflation would permanently purchase lower unemployment. Yet over the ensuing six decades, this simple relationship repeatedly collapsed, shifted, flattened, and violently re-emerged:
+
+1. **1970s Stagflation**: Double-digit inflation coincided with severe unemployment, dismantling the naive Keynesian consensus.
+2. **The Great Moderation (1984–2007)**: Inflation remained remarkably quiescent and stable even as unemployment fell to historical lows, leading prominent scholars to ask whether the Phillips Curve was "dead" or merely "asleep."
+3. **The Post-COVID Puzzle (2020–2024)**: Inflation surged to a 40-year high of 9.1% in June 2022 amid tight labor markets, only to plummet back toward the Fed's 2% target in 2023–2024 while the unemployment rate remained remarkably low (near 4%)—an episode widely dubbed the **"immaculate disinflation."**
+
+How have inflation and unemployment truly evolved together over the past 65 years? Did the Phillips Curve really disappear, or did economists simply fail to measure the right trade-off?
+
+In this post, I explore what 65 years of Federal Reserve Economic Data (FRED) tell us about this shifting relationship. By tracking headline and core inflation alongside labor market slack, we will see where textbook economic models triumph (such as the 1960s and 1970s) and where modern real-world data present deep, fascinating puzzles that simple formulas fail to explain (2008–2024).
+
+------------------------------------------------------------------------
+
+## The Intuition Behind the Trade-Off
+
+At its heart, the Phillips Curve reflects an intuitive, common-sense idea: when the economy is booming and workers are scarce, employers bid up wages to attract talent, and firms raise retail prices to cover their rising costs. In the 1960s, early Keynesian economists believed this relationship offered a dependable policy menu: accepting a little more inflation could permanently purchase lower unemployment.
+
+However, real-world households and businesses quickly adapt. When prices rise year after year, workers demand cost-of-living pay raises upfront, and companies set higher price tags in anticipation. As economists Milton Friedman and Edmund Phelps famously warned, systematically running an overheated economy does not merely cause high inflation—it causes **accelerating inflation** ($\Delta \pi_t = -\beta (u_t - u_t^*)$), where $u_t^*$ represents the non-accelerating natural rate of unemployment (NAIRU). 
+
+The crucial question is: does this trade-off hold up across history, or does modern economic complexity break the model?
+
+------------------------------------------------------------------------
+
+## Data Provenance & Economically Meaningful Transformations
+
+All empirical series analyzed in this blog post are acquired programmatically from the **Federal Reserve Bank of St. Louis FRED** database using automated R acquisition pipelines.
+
+```{r}
+#| label: tbl-metadata
+#| tbl-cap: "Macroeconomic Series Metadata and Provenance Catalog (Source: FRED / BLS / CBO / NBER)."
+#| echo: false
+
+metadata_df |>
+  mutate(
+    `Sample Range` = paste0(format(as.Date(start_date), "%Y"), "–2024")
+  ) |>
+  select(
+    `Series ID` = series_id,
+    `Description` = title,
+    `Source Agency` = source_agency,
+    `Freq.` = frequency,
+    `Units` = units,
+    `Sample Range`
+  ) |>
+  kable(align = c("l", "l", "l", "c", "l", "c"))
+```
+
+### Economically Meaningful Transformations
+Raw price indices and unadjusted levels cannot answer questions about real trade-offs. Four transformations are applied in `code/02_clean_and_visualize.R`:
+
+1. **Year-over-Year (YoY) Inflation Rate**:
+   $$\pi_t = \left(\frac{\text{CPI}_t - \text{CPI}_{t-12}}{\text{CPI}_{t-12}}\right) \times 100$$
+   Computing the 12-month percentage change eliminates seasonal noise, avoids the high variance of month-over-month annualized spikes, and aligns directly with how households, businesses, and the Federal Open Market Committee (FOMC) track price changes.
+
+2. **Headline vs. Core Inflation**:
+   Headline CPI (`CPIAUCSL`) reflects the full market basket, while Core CPI (`CPILFESL`) excludes volatile food and energy commodities. Comparing both metrics isolates whether inflation spikes reflect supply-side commodity shocks (e.g., the 1973 OPEC oil embargo or the 2022 Russian invasion of Ukraine) or broad-based demand-pull labor market pressures.
+
+3. **Labor Market Slack (The Unemployment Gap)**:
+   $$\text{Gap}_t = u_t - u_t^*$$
+   Comparing raw unemployment ($u_t$) across decades introduces demographic bias because the natural rate of unemployment ($u_t^*$) is not static. As the Congressional Budget Office (CBO) documents, changing labor force demographics (such as the influx of young Baby Boomers in the 1970s and subsequent population aging) caused NAIRU to fluctuate between 4.4% and 6.3%. Measuring the gap ($u_t - u_t^*$) isolates true cyclical excess demand ($\text{Gap} < 0$) from structural labor market friction.
+
+4. **Inflation Acceleration ($\Delta \pi_t$)**:
+   $$\Delta \pi_t = \pi_t - \pi_{t-12}$$
+   Taking the 12-month change in the inflation rate provides the direct empirical counterpart to the Friedman-Phelps accelerationist hypothesis.
+
+------------------------------------------------------------------------
+
+## Visual Analysis 1: 75 Years of Macroeconomic Cycles (1960–2024)
+
+@fig-timeline displays the full post-1960 monthly trajectory of U.S. inflation and unemployment, with shaded vertical bars denoting official NBER recessions.
+
+```{r}
+#| label: fig-timeline
+#| fig-cap: "The 65-year trajectory of U.S. macroeconomic performance (1960–2024). Panel A plots Year-over-Year Headline CPI and Core CPI alongside the 2% Fed target anchor. Panel B tracks the Civilian Unemployment Rate (U-3) against the CBO Natural Rate of Unemployment (NAIRU). Gray shaded bars indicate NBER recessions."
+#| fig-width: 9.5
+#| fig-height: 8.5
+
+recession_spans <- macro_clean |>
+  mutate(
+    rec_change = USREC != lag(USREC, default = 0),
+    rec_group  = cumsum(rec_change)
+  ) |>
+  filter(USREC == 1) |>
+  group_by(rec_group) |>
+  summarize(
+    xmin = min(date),
+    xmax = seq(max(date), by = "1 month", length.out = 2)[2],
+    .groups = "drop"
+  )
+
+p1_infl <- ggplot() +
+  geom_rect(
+    data = recession_spans,
+    aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+    fill = "#D1D5DB", alpha = 0.5
+  ) +
+  geom_hline(yintercept = 2.0, linetype = "dashed", color = "#4B5563", linewidth = 0.6) +
+  geom_line(data = macro_clean, aes(x = date, y = inflation_headline, color = "Headline CPI (YoY %)"), linewidth = 0.8) +
+  geom_line(data = macro_clean, aes(x = date, y = inflation_core, color = "Core CPI (YoY %)"), linewidth = 0.75) +
+  annotate("text", x = as.Date("1974-06-01"), y = 13.5, label = "1973 Oil Embargo\n(Stagflation)", size = 2.8, color = "#991B1B", fontface = "bold") +
+  annotate("text", x = as.Date("1980-06-01"), y = 16.0, label = "1979 Oil Shock &\nVolcker Tightening", size = 2.8, color = "#991B1B", fontface = "bold") +
+  annotate("text", x = as.Date("2014-01-01"), y = 4.5, label = "Fed 2% Target Anchor", size = 2.7, color = "#4B5563") +
+  annotate("text", x = as.Date("2022-06-01"), y = 11.2, label = "June 2022 Peak\n(9.1% Headline)", size = 2.8, color = "#991B1B", fontface = "bold") +
+  scale_color_manual(
+    name = "Inflation Metric:",
+    values = c("Headline CPI (YoY %)" = "#DC2626", "Core CPI (YoY %)" = "#2563EB")
+  ) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"), breaks = seq(-2, 16, 2)) +
+  scale_x_date(breaks = seq(as.Date("1960-01-01"), as.Date("2025-01-01"), by = "10 years"), date_labels = "%Y") +
+  labs(
+    title = "Figure 1: Evolution of U.S. Inflation and Unemployment (1960–2024)",
+    subtitle = "Panel A: Headline CPI, Core CPI (YoY % Change), and the 2% Inflation Anchor",
+    x = NULL,
+    y = "Year-over-Year Rate (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title         = element_text(face = "bold", size = 12.5),
+    plot.subtitle      = element_text(size = 9.5, color = "#4B5563"),
+    axis.title         = element_text(size = 9.5, face = "bold"),
+    axis.text.x        = element_blank(),
+    panel.grid.minor   = element_blank(),
+    legend.position    = "bottom"
+  )
+
+p1_unemp <- ggplot() +
+  geom_rect(
+    data = recession_spans,
+    aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+    fill = "#D1D5DB", alpha = 0.5
+  ) +
+  geom_line(data = macro_clean, aes(x = date, y = UNRATE, color = "Civilian Unemployment Rate (U-3)"), linewidth = 0.85) +
+  geom_line(data = macro_clean, aes(x = date, y = NROU, color = "CBO Natural Rate (NAIRU)"), linewidth = 0.75, linetype = "dashed") +
+  annotate("text", x = as.Date("1982-11-01"), y = 12.0, label = "1982 Volcker Peak (10.8%)", size = 2.8, color = "#1E3A8A", fontface = "bold") +
+  annotate("text", x = as.Date("2009-10-01"), y = 11.5, label = "Great Recession Peak (10.0%)", size = 2.8, color = "#1E3A8A", fontface = "bold") +
+  annotate("text", x = as.Date("2020-04-01"), y = 15.5, label = "COVID Shock (14.8%)", size = 2.8, color = "#1E3A8A", fontface = "bold") +
+  scale_color_manual(
+    name = "Labor Metric:",
+    values = c("Civilian Unemployment Rate (U-3)" = "#1E3A8A", "CBO Natural Rate (NAIRU)" = "#4B5563")
+  ) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"), breaks = seq(2, 16, 2)) +
+  scale_x_date(breaks = seq(as.Date("1960-01-01"), as.Date("2025-01-01"), by = "10 years"), date_labels = "%Y") +
+  labs(
+    subtitle = "Panel B: Civilian Unemployment Rate vs. Natural Rate of Unemployment (NAIRU)",
+    caption = "Data Sources: BLS, CBO, and NBER via FRED (Series: UNRATE, CPIAUCSL, CPILFESL, NROU, USREC). Shaded bars denote NBER recessions.",
+    x = "Year",
+    y = "Unemployment Rate (%)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.subtitle      = element_text(size = 9.5, color = "#4B5563"),
+    plot.caption       = element_text(size = 8, color = "#6B7280", hjust = 0),
+    axis.title         = element_text(size = 9.5, face = "bold"),
+    panel.grid.minor   = element_blank(),
+    legend.position    = "bottom"
+  )
+
+p1_infl / p1_unemp + plot_layout(heights = c(1, 1))
+```
+
+Inspection of @fig-timeline reveals several fundamental macroeconomic patterns:
+
+1. **The Stagflation Peaks (1973–1981)**: Headline inflation spiked above 12% in 1974 and above 14% in 1980. Crucially, unemployment did not fall as inflation rose; instead, both measures rose simultaneously, culminating in the severe 1981–1982 recession where unemployment reached 10.8% under Federal Reserve Chairman Paul Volcker's deliberate monetary contraction.
+2. **The Great Moderation (1984–2007)**: Following the Volcker disinflation, inflation stabilized within a narrow band around 2–4%, while the unemployment rate drifted steadily downward to 3.8% in April 2000 without igniting price spirals.
+3. **The COVID-19 Whiplash (2020–2024)**: In April 2020, the civilian unemployment rate experienced the sharpest spike in modern history, surging to 14.8% during pandemic lockdowns. Just two years later, in June 2022, headline inflation reached a 40-year peak of 9.1%. Yet by mid-2024, headline inflation had decelerated to ~2.5% while unemployment stood at 4.2%—a soft landing that baffled traditional linear models.
+
+------------------------------------------------------------------------
+
+## Visual Analysis 2: The Evolving Phillips Curve Across Five Regimes
+
+To determine whether a stable trade-off exists within specific policy regimes, I segment the 65-year sample into five distinct macroeconomic eras:
+
+```{r}
+#| label: tbl-summary
+#| tbl-cap: "Macroeconomic Summary Statistics by Historical Regime (1960–2024)."
+#| echo: false
+
+tbl_summary |>
+  select(
+    `Macroeconomic Regime` = era,
+    `Months` = `Months (N)`,
+    `Unemp. Mean` = `Unemployment Mean`,
+    `Unemp. SD` = `Unemployment SD`,
+    `Inflation Mean` = `Inflation Mean`,
+    `Inflation SD` = `Inflation SD`,
+    `Core Mean` = `Core Infl Mean`,
+    `Core SD` = `Core Infl SD`
+  ) |>
+  mutate(
+    across(c(`Unemp. Mean`, `Unemp. SD`, `Inflation Mean`, `Inflation SD`, `Core Mean`, `Core SD`),
+           ~ sprintf("%.2f%%", .x))
+  ) |>
+  kable(align = c("l", "c", "r", "r", "r", "r", "r", "r"))
+```
+
+@fig-regimes presents phase-space plots of Unemployment ($x$-axis) versus Headline Inflation ($y$-axis) for each of the five eras. Within each panel, the directional arrows trace the chronological trajectory, while the solid black line shows the fitted bivariate ordinary least squares (OLS) regression.
+
+```{r}
+#| label: fig-regimes
+#| fig-cap: "Phase-space scatter plots of Unemployment vs. Headline Inflation across five macroeconomic eras. Directional path arrows indicate temporal chronological progression. Solid black lines show OLS regression slopes with 95% confidence ribbons."
+#| fig-width: 10
+#| fig-height: 7
+
+reg_labels <- tbl_regressions |>
+  filter(Era != "Full Sample (1960–2024)") |>
+  mutate(
+    era = factor(Era, levels = levels(macro_clean$era)),
+    label_txt = sprintf("Slope: %.2f (SE: %.2f)\nR² = %.2f (p = %.3f)", 
+                        `Naive Slope (b)`, `Naive StdErr`, `Naive R2`, `Naive p-value`),
+    x_pos = 9.2,
+    y_pos = case_when(
+      grepl("1970", Era) ~ 13.0,
+      grepl("2020", Era) ~ 12.0,
+      TRUE               ~ 9.5
+    )
+  )
+
+ggplot(macro_clean, aes(x = UNRATE, y = inflation_headline)) +
+  geom_path(aes(color = era), alpha = 0.35, linewidth = 0.45,
+            arrow = arrow(length = unit(0.08, "cm"), type = "open", ends = "last")) +
+  geom_point(aes(color = era), alpha = 0.65, size = 1.6) +
+  geom_smooth(method = "lm", formula = y ~ x, color = "#111827", linewidth = 0.8, se = TRUE, fill = "#9CA3AF", alpha = 0.25) +
+  geom_text(data = reg_labels, aes(x = x_pos, y = y_pos, label = label_txt),
+            size = 2.7, hjust = 1, vjust = 1, fontface = "italic", color = "#1F2937", inherit.aes = FALSE) +
+  facet_wrap(~ era, scales = "free_y", ncol = 3) +
+  scale_color_manual(
+    values = c(
+      "1960–1969: Classic Phillips Curve"           = "#D97706",
+      "1970–1983: Stagflation & Volcker Tightening" = "#DC2626",
+      "1984–2007: The Great Moderation"             = "#059669",
+      "2008–2019: Post-GFC & Flat Curve"            = "#2563EB",
+      "2020–2024: Pandemic Shock & Disinflation"    = "#7C3AED"
+    )
+  ) +
+  scale_x_continuous(breaks = seq(2, 14, 2), limits = c(2.5, 15)) +
+  labs(
+    title = "Figure 2: The Evolving Phillips Curve Across Five Macroeconomic Regimes",
+    subtitle = "Faceted phase-space plots showing regime-dependent slopes, shifts, and cyclical business-cycle loops.",
+    x = "Civilian Unemployment Rate (%)",
+    y = "Headline CPI Inflation (YoY % Change)",
+    caption = "Data: FRED (BLS series UNRATE and CPIAUCSL). Fitted lines show OLS bivariate regressions with 95% confidence intervals.\nArrows indicate chronological sequence within each era."
+  ) +
+  theme_minimal(base_size = 10.5) +
+  theme(
+    plot.title         = element_text(face = "bold", size = 12.5),
+    plot.subtitle      = element_text(size = 9, color = "#4B5563"),
+    strip.background   = element_rect(fill = "#F3F4F6", color = NA),
+    strip.text         = element_text(face = "bold", size = 8.5),
+    panel.grid.minor   = element_blank(),
+    legend.position    = "none"
+  )
+```
+
+The graphical evidence across eras illustrates the regime-dependent nature of the Phillips Curve:
+
+- **1960–1969 (The Golden Era)**: The empirical curve exhibits a textbook downward slope ($\hat{\beta} = -1.10, R^2 = 0.65, p < 0.001$). As unemployment dropped from 7% to 3.5%, inflation smoothly rose from 1% to 6%. It was precisely this decade that seduced policymakers into believing the relationship was permanent.
+- **1970–1983 (The Stagflation Breakdown)**: The data dissolve into a chaotic cloud ($\hat{\beta} = -0.16, R^2 = 0.007, p = 0.291$). Supply-side oil shocks shifted the curve upward and outward, while unanchored inflation expectations caused successive wage-price spirals. The naive trade-off completely vanished.
+- **1984–2007 (The Great Moderation)**: The curve flattened dramatically ($\hat{\beta} = +0.17, R^2 = 0.025$). Credible central bank commitment under Paul Volcker and Alan Greenspan anchored long-run inflation expectations at low levels, stabilizing inflation volatility ($SD = 1.08\%$) regardless of labor market fluctuations.
+- **2008–2019 (Post-GFC Flat Curve)**: In the decade following the Great Financial Crisis, the slope was statistically indistinguishable from zero ($\hat{\beta} = -0.08, R^2 = 0.018, p = 0.111$). Despite unemployment declining from 10.0% to 3.5%, inflation persistently undershot the Fed's 2% target.
+- **2020–2024 (The Pandemic Loop)**: The pandemic generated an unprecedented clockwise/counter-clockwise loop ($\hat{\beta} = -0.63, R^2 = 0.357$). The lockdown shock caused massive unemployment with falling prices in early 2020, followed by severe supply-chain bottlenecks and fiscal stimulus that pushed inflation to 9.1% with tight labor markets.
+
+------------------------------------------------------------------------
+
+## Visual Analysis 3: Restoring the Trade-Off with Expectations and Slack
+
+Why did the naive Phillips Curve break down in the 1970s and appear flat during the Great Moderation? The answer provided by modern macroeconomics is that **inflation expectations were moving**, and **raw unemployment fails to measure true economic slack**.
+
+In @fig-modern-dynamics, Panel A tests the **Friedman-Phelps Accelerationist Model**: plotting labor market slack ($u_t - u_t^*$) against the 12-month change in inflation ($\Delta \pi_t = \pi_t - \pi_{t-12}$) across all 65 years. Panel B traces the high-frequency monthly trajectory of the 2020–2024 pandemic cycle to analyze the mechanics of the "immaculate disinflation."
+
+```{r}
+#| label: fig-modern-dynamics
+#| fig-cap: "Panel A shows the expectations-augmented accelerationist Phillips Curve: labor market slack (u - u*) vs. inflation acceleration (Delta pi) from 1960 to 2024. Panel B tracks the monthly trajectory of the COVID-19 shock and post-pandemic recovery (2020–2024)."
+#| fig-width: 9.5
+#| fig-height: 8.5
+
+# Panel A: Slack vs Acceleration
+p3_panelA <- ggplot(macro_clean, aes(x = unemp_gap, y = inflation_accel)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "#9CA3AF") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "#9CA3AF") +
+  geom_point(aes(color = era), alpha = 0.45, size = 1.4) +
+  geom_smooth(method = "lm", formula = y ~ x, color = "#111827", linewidth = 0.85, se = TRUE) +
+  annotate("text", x = -2.5, y = 7, label = "Overheated Labor Market (u < u*)\n-> Accelerating Inflation", 
+           size = 2.7, fontface = "italic", color = "#991B1B", hjust = 0) +
+  annotate("text", x = 6.8, y = -6.5, label = "Labor Market Slack (u > u*)\n-> Decelerating Inflation", 
+           size = 2.7, fontface = "italic", color = "#1E40AF", hjust = 0.5) +
+  scale_color_manual(
+    name = "Regime:",
+    values = c(
+      "1960–1969: Classic Phillips Curve"           = "#D97706",
+      "1970–1983: Stagflation & Volcker Tightening" = "#DC2626",
+      "1984–2007: The Great Moderation"             = "#059669",
+      "2008–2019: Post-GFC & Flat Curve"            = "#2563EB",
+      "2020–2024: Pandemic Shock & Disinflation"    = "#7C3AED"
+    )
+  ) +
+  scale_x_continuous(breaks = seq(-4, 10, 2)) +
+  scale_y_continuous(breaks = seq(-8, 10, 2)) +
+  labs(
+    title = "Figure 3: Modern Macroeconomic Dynamics & Pandemic Recovery",
+    subtitle = "Panel A: The Expectations-Augmented Accelerationist Phillips Curve (1960–2024)",
+    x = "Labor Market Slack: Unemployment Gap (u - u*, %)",
+    y = "Inflation Acceleration: Delta pi (pi_t - pi_{t-12}, pp)"
+  ) +
+  theme_minimal(base_size = 10.5) +
+  theme(
+    plot.title         = element_text(face = "bold", size = 12),
+    plot.subtitle      = element_text(size = 9, color = "#4B5563"),
+    axis.title         = element_text(size = 9, face = "bold"),
+    panel.grid.minor   = element_blank(),
+    legend.position    = "none"
+  )
+
+# Panel B: COVID-19 Trajectory
+covid_df <- macro_clean |>
+  filter(date >= as.Date("2020-01-01")) |>
+  arrange(date)
+
+covid_milestones <- covid_df |>
+  filter(date %in% as.Date(c("2020-01-01", "2020-04-01", "2021-04-01", "2022-06-01", "2023-06-01", "2024-08-01"))) |>
+  mutate(
+    milestone_label = case_when(
+      date == as.Date("2020-01-01") ~ "Jan 2020 Pre-COVID\n(u=3.6%, pi=2.5%)",
+      date == as.Date("2020-04-01") ~ "Apr 2020 Lockdown Peak\n(u=14.8%, pi=0.3%)",
+      date == as.Date("2021-04-01") ~ "Apr 2021 Reopening\n(u=6.1%, pi=4.2%)",
+      date == as.Date("2022-06-01") ~ "Jun 2022 Inflation Peak\n(u=3.6%, pi=9.1%)",
+      date == as.Date("2023-06-01") ~ "Jun 2023 Disinflation\n(u=3.6%, pi=3.0%)",
+      date == as.Date("2024-08-01") ~ "Aug 2024 \"Soft Landing\"\n(u=4.2%, pi=2.5%)"
+    ),
+    nx = case_when(
+      date == as.Date("2020-01-01") ~ -1.5,
+      date == as.Date("2023-06-01") ~ -1.5,
+      date == as.Date("2024-08-01") ~ 3.8,
+      date == as.Date("2021-04-01") ~ 1.5,
+      date == as.Date("2022-06-01") ~ 0.0,
+      date == as.Date("2020-04-01") ~ -1.5
+    ),
+    ny = case_when(
+      date == as.Date("2020-01-01") ~ -1.5,
+      date == as.Date("2023-06-01") ~ 1.2,
+      date == as.Date("2024-08-01") ~ -0.3,
+      date == as.Date("2021-04-01") ~ 1.1,
+      date == as.Date("2022-06-01") ~ 1.3,
+      date == as.Date("2020-04-01") ~ 1.1
+    )
+  )
+
+p3_panelB <- ggplot(covid_df, aes(x = UNRATE, y = inflation_headline)) +
+  geom_path(color = "#7C3AED", linewidth = 0.9, alpha = 0.7,
+            arrow = arrow(length = unit(0.18, "cm"), type = "closed")) +
+  geom_point(color = "#5B21B6", size = 2.2) +
+  geom_point(data = covid_milestones, color = "#DC2626", size = 3.2) +
+  geom_label_repel(
+    data = covid_milestones,
+    aes(x = UNRATE, y = inflation_headline, label = milestone_label),
+    nudge_x = covid_milestones$nx,
+    nudge_y = covid_milestones$ny,
+    size = 2.6, fontface = "bold", color = "#1F2937", lineheight = 0.95,
+    fill = alpha("white", 0.92),
+    label.padding = unit(0.2, "lines"),
+    label.size = 0.25,
+    min.segment.length = 0,
+    segment.color = "#374151",
+    segment.size = 0.45
+  ) +
+  scale_x_continuous(breaks = seq(2, 16, 2), limits = c(1.0, 16.5)) +
+  scale_y_continuous(breaks = seq(0, 10, 2), limits = c(-0.8, 11)) +
+  labs(
+    subtitle = "Panel B: Pandemic Shock & The 'Immaculate Disinflation' Trajectory (2020–2024)",
+    caption = "Data Source: BLS and CBO via FRED. Panel A tests Delta pi_t = alpha + beta(u_t - u_t^*). Panel B shows the counter-clockwise loop during COVID-19.",
+    x = "Civilian Unemployment Rate (%)",
+    y = "Headline CPI Inflation (YoY % Change)"
+  ) +
+  theme_minimal(base_size = 10.5) +
+  theme(
+    plot.subtitle      = element_text(size = 9, color = "#4B5563"),
+    plot.caption       = element_text(size = 8, color = "#6B7280", hjust = 0),
+    axis.title         = element_text(size = 9, face = "bold"),
+    panel.grid.minor   = element_blank()
+  )
+
+p3_panelA / p3_panelB + plot_layout(heights = c(1, 1.15))
+```
+
+### Insights from Figure 3:
+1. **The Resurgence of the Accelerationist Slope**: In Panel A, when we plot the unemployment gap ($u_t - u_t^*$) against the **change** in inflation ($\Delta \pi_t$), the negative relationship re-emerges with overwhelming statistical significance across the entire multi-decade dataset. When unemployment is driven below the natural rate ($u < u^*$), excess demand accelerates inflation; when recessions generate labor slack ($u > u^*$), inflation rapidly decelerates.
+2. **Deconstructing the Pandemic Loop**: In Panel B, the post-2020 trajectory follows a striking loop:
+   - **Phase 1 (Spring 2020)**: Extreme labor collapse ($u = 14.8\%$) with near-zero inflation ($0.3\%$).
+   - **Phase 2 (2021–June 2022)**: Reopening, unprecedented fiscal transfers, and global supply shocks drove inflation vertically upward to 9.1% while unemployment compressed back to 3.6%.
+   - **Phase 3 (2022–2024, "Immaculate Disinflation")**: Unlike the 1981 Volcker disinflation—which required pushing unemployment to 10.8% to break inflation expectations—inflation between June 2022 and August 2024 plunged from 9.1% to 2.5% while unemployment barely rose (from 3.6% to 4.2%). 
+
+Why did inflation fall so rapidly without a surge in joblessness? In Panel B, the post-2022 path drops almost vertically. Many economists hypothesize that long-run inflation expectations remained anchored, while pandemic supply-chain bottlenecks healed naturally. 
+
+However, our empirical results also offer an important cautionary lesson: because our simple accelerationist model relies on past inflation to proxy expectations, it completely fails to predict this rapid disinflation. Without directly observing expectations or global supply bottlenecks in the data, the simple unemployment-inflation relationship leaves much of the 2022–2024 "soft landing" an open question rather than a settled fact.
+
+------------------------------------------------------------------------
+
+## Econometric Synthesis: Naive vs. Accelerationist Specifications
+
+To formalize these visual findings, @tbl-econometrics compares the estimated parameters from two competing econometric specifications:
+
+- **Specification 1 (Naive Phillips Curve)**:
+  $$\pi_t = \alpha + \beta u_t + \epsilon_t$$
+- **Specification 2 (Accelerationist Phillips Curve)**:
+  $$\Delta \pi_t = \alpha + \beta (u_t - u_t^*) + \epsilon_t$$
+
+```{r}
+#| label: tbl-econometrics
+#| tbl-cap: "Bivariate Regression Results: Comparing Naive vs. Expectations-Augmented Accelerationist Phillips Curves."
+#| echo: false
+
+tbl_regressions |>
+  select(
+    `Regime` = Era,
+    `Naive b` = `Naive Slope (b)`,
+    `Naive SE` = `Naive StdErr`,
+    `Naive R²` = `Naive R2`,
+    `Accel. b` = `Accel Slope (b)`,
+    `Accel. SE` = `Accel StdErr`,
+    `Accel. R²` = `Accel R2`
+  ) |>
+  mutate(
+    `Naive b` = sprintf("%.2f", `Naive b`),
+    `Naive SE` = sprintf("(%.2f)", `Naive SE`),
+    `Naive R²` = sprintf("%.3f", `Naive R²`),
+    `Accel. b` = sprintf("%.2f", `Accel. b`),
+    `Accel. SE` = sprintf("(%.2f)", `Accel. SE`),
+    `Accel. R²` = sprintf("%.3f", `Accel. R²`)
+  ) |>
+  kable(align = c("l", "r", "r", "r", "r", "r", "r"))
+```
+
+### Econometric Interpretations:
+1. **The Full Sample Paradox**: In the full 65-year pooled sample, the naive Phillips Curve produces an estimated slope of $+0.10$ ($R^2 = 0.004$)—failing even to find the correct sign! However, the accelerationist model yields a statistically robust negative slope ($\hat{\beta} = -0.43, p = 2.38 \times 10^{-22}, R^2 = 0.115$). For every 1 percentage point that unemployment drops below NAIRU, annual inflation accelerates by 0.43 percentage points.
+2. **The Stagflation Contrast**: In the 1970–1983 era, the naive model completely collapsed ($R^2 = 0.007, p = 0.291$), whereas the accelerationist model explains nearly half the variance ($R^2 = 0.484, \hat{\beta} = -1.34, p < 10^{-24}$). When expectations became unanchored, the change in inflation reacted aggressively to labor market disequilibrium.
+3. **The Modern Breakdown (2008–2024)**: Crucially, @tbl-econometrics reveals that the simple accelerationist model also runs into severe limits in recent decades. In the post-financial crisis era (2008–2019), the slope on labor slack is statistically indistinguishable from zero ($p = 0.119, R^2 = 0.017$). Even more strikingly, during the 2020–2024 pandemic cycle, the accelerationist model collapses entirely ($\hat{\beta} = -0.08, p = 0.656$) with an $R^2$ of just 0.004. While the accelerationist framework successfully explains the 1970s stagflation ($R^2 = 0.484$), it explains virtually none of the post-2020 variation. This empirical failure underscores that modern inflation shocks cannot be neatly captured by domestic labor market slack alone.
+
+------------------------------------------------------------------------
+
+## Key Takeaways
+
+Together, these three visualizations and econometric models yield three core takeaways for students of economics and central bankers:
+
+1. **The Phillips Curve is a Dynamic Regime, Not a Static Menu**: The belief that monetary authorities can permanently trade higher inflation for lower unemployment was an artifact of the tranquil 1960s. Any policy that attempts to exploit a static short-run curve will inevitably alter inflation expectations, shifting the curve outward as predicted by Friedman, Phelps, and Lucas.
+2. **Simple Models Stumble on Complex Modern Shocks**: The fact that our accelerationist model explains nearly half the variance during 1970s stagflation but essentially zero ($R^2 = 0.004$) during the post-2020 cycle is our most telling finding. It reminds us that real-world macroeconomics involves global supply chains, energy shocks, and shifting expectation dynamics that defy one-variable formulas.
+3. **Measuring Economic Slack Requires Economic Theory**: Evaluating inflation pressures using raw unemployment rates is prone to severe error. By transforming data into meaningful economic concepts—distinguishing core from headline inflation, calculating the unemployment gap against NAIRU, and examining inflation acceleration—economists can uncover the true underlying pulse of the macroeconomy.
+

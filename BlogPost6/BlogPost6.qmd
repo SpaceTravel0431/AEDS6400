@@ -1,7 +1,7 @@
 ---
-title: "Matching Parents and Children with SQL in Python: Estimating Intergenerational Elasticity and Diagnosing Measurement Biases"
+title: "Matching Parents and Children with SQL in Python: Why One Year of Income Understates Intergenerational Persistence"
 author: "Jingyang Zuo"
-date: "2026-10-19"
+date: "2026-10-23"
 jupyter: python3
 format:
   html:
@@ -49,614 +49,202 @@ thead {
 </style>
 ```
 
+
+
+How much of a child's income can be predicted from parental income—and how much does the answer depend on when income is measured? Economists summarize the first part with the intergenerational elasticity (IGE): the slope of child log income on parent log income. Economists use this elasticity to gauge how much family background shapes a child's chance of moving up. The hard part is not the regression. It is the data. In a panel survey, parents and children never share a row, and their incomes are recorded decades apart. This tutorial builds a small relational database, matches the two generations with SQL inside Python, and estimates the IGE under different measurement windows.
+
+## PSID: two identifiers, two income windows
+
+The Panel Study of Income Dynamics has followed the same families since 1968. Our extract comes from the PSID Data Center (J366413, [simba.isr.umich.edu](https://simba.isr.umich.edu/)) and contains 47,746 people observed in the eight waves used below. Each person carries two identifiers: `ER30001`, the 1968 family number, and `ER30002`, a person number. Together they form a permanent person ID. Parentage is stored in two further pairs: `ER32009`/`ER32010` identify the mother and `ER32016`/`ER32017` the father, each as a 1968 family number plus a person number. These identifiers are time-invariant: `ER30001` and `ER30002` never change across waves, and the parent pointers always resolve to the same person, so one matching recipe works for any pair of years.
+
+We observe parental family income in 1980–84 and the child's own family income in 2015–19. Survey years and income years differ by one: the 1980 interview reports 1979 income. A father enters the sample if he has positive income in 1980 and in at least three of the five early waves. A child enters if they are the head, spouse, or partner of their own family in 2015 and are aged 25–55. That leaves **2,869 father–child pairs** from 1,667 fathers.
+
+## Building the database: three core tables, SQL inside Python
+
+Raw PSID files are wide: one column per variable per wave. Stacking fifty years produces hundreds of columns and no clear unit of observation. We normalize the extract into three relations: `individuals` (one row per individual), `annual_income` (one row per person-year), and `parent_child`, a view that turns the parent-pointer pairs into edges. A small `waves` table maps each survey year to its income year. A primary key identifies a row; foreign keys point to it.
+
+![The database schema and its join keys.](results/figures/fig1_schema.png){#fig-schema width=90%}
+
+SQL runs inside Python through the standard library. One connection opens the database, and each query returns an ordinary DataFrame.
+
 ```{python}
 #| label: setup
-#| include: false
+#| echo: true
 
 import sqlite3
-from pathlib import Path
-import numpy as np
 import pandas as pd
-import statsmodels.api as sm
-import matplotlib.pyplot as plt
-import seaborn as sns
-from IPython.display import Markdown, Image
+from IPython.display import Markdown, display
 
-sns.set_theme(style="whitegrid")
-plt.rcParams.update({
-    "font.size": 11,
-    "axes.labelsize": 12,
-    "axes.titlesize": 13,
-    "figure.titlesize": 14,
-    "figure.dpi": 300
-})
-
-DB_PATH = Path("data/psid_intergen.db")
+con = sqlite3.connect("data/psid_intergen.db")
 ```
 
-## Introduction and Economic Motivation
-
-How strongly is an individual's economic success tied to the socioeconomic standing of their parents? In economics and social science, this question lies at the core of the study of **intergenerational mobility** and equality of opportunity (Becker & Tomes, 1979; Solon, 1992, 1999; Chetty et al., 2014). If economic status is heavily transmitted from generation to generation, children born into disadvantaged families face persistent hurdles to upward mobility.
-
-Empirically, applied economists quantify this association through the **Intergenerational Elasticity (IGE)**, traditionally denoted by $\beta$. In its standard log-linear formulation, the regression is specified as:
-
-$$\ln(Y_{i}^{\text{child}}) = \alpha + \beta \ln(Y_{i}^{\text{parent}}) + \varepsilon_i$$
-
-where $Y_{i}^{\text{child}}$ represents the permanent long-run economic status of the adult offspring, $Y_{i}^{\text{parent}}$ represents the permanent economic status of the parents, and $\beta$ is the intergenerational elasticity. An estimate of $\beta = 0.50$ implies that a 10% difference in parental income is associated, on average, with a 5% difference in offspring income.
-
-Despite the conceptual simplicity of this regression, estimating $\beta$ in real-world longitudinal surveys presents two major econometric challenges:
-
-1. **The Relational Data Challenge**: Longitudinal household panels track individuals over decades. Children observed as dependents in baseline households grow up, leave home, establish independent split-off families, and are interviewed decades later. Linking adult offspring back to their parents requires combining individual and family identifiers across multiple survey waves spanning half a century.
-2. **Econometric Pitfalls (Attenuation and Life-Cycle Bias)**:
-   - **Attenuation Bias**: True economic status is lifetime permanent income ($Y^*$). In single-year surveys, observed annual income ($Y_t = Y^* + v_t$) contains transitory shocks ($v_t$) from illness, overtime, or temporary layoffs. Under Classical Errors-in-Variables (CEV), measuring parental income in a single snapshot year biases OLS estimates of $\beta$ downward toward zero (Solon, 1992).
-   - **Life-Cycle Bias**: Individual earnings trajectories vary substantially over the life cycle. Educated workers with steep career wage growth earn modest salaries in their twenties. Observing offspring earnings too early in their careers depresses estimated intergenerational persistence (Haider & Solon, 2006; Grawe, 2006).
-
-This tutorial demonstrates how **Structured Query Language (SQL)** within **Python** (`sqlite3`) solves the relational matching challenge, constructs multi-year income measures, and empirically investigates both attenuation and life-cycle biases.
-
-## Data and Relational Schema
-
-We draw upon the **Panel Study of Income Dynamics (PSID)**, the world's longest-running longitudinal household panel study, conducted by the Survey Research Center at the University of Michigan. Our extract comprises 47,746 individuals and longitudinal family waves spanning from 1980 through 2019.
-
-To implement clean, relational data operations, we store our dataset in an indexed **SQLite** database (`data/psid_intergen.db`) consisting of two primary normalized tables:
-
-1. **`individuals`**: Stores fixed genealogical identifiers and demographics:
-   - `person_id`: Globally unique identifier formed as `1968 Family ID * 1000 + Person Number 68` (`ER30001 * 1000 + ER30002`).
-   - `father_id`: Father's unique identifier (`ER32016 * 1000 + ER32017`).
-   - `mother_id`: Mother's unique identifier (`ER32009 * 1000 + ER32010`).
-   - `sex` and `father_birth_year`.
-
-2. **`annual_income`**: Longitudinal panel records of family money income:
-   - Early waves for fathers (1979–1983 family income: `V7412`, `V8065`, `V8689`, `V9375`, `V11022`).
-   - Later waves for adult offspring (2014, 2016, 2018 family income: `ER65349`, `ER71426`, `ER77448`).
-   - Offspring relationship to head (`ER34503`) and age (`ER34504`).
-
-In this investigation, income is measured as **Total Family Money Income**. In the 2017 wave, 62.3% of offspring are household heads (reference persons), while the remainder are spouses or coresident adults. Thus, our estimates capture **intergenerational family-income persistence**—reflecting overall family economic resources and living standards—rather than solely individual labor earnings.
-
-## SQL Tutorial: Linking Generations in Python
-
-Connecting to an embedded SQLite database in Python requires only the standard library module `sqlite3` and `pandas`. Below, we examine the essential SQL operations.
-
-### Connecting and Query Execution
+The tables themselves are created in `code/01_build_database.py`. Every example below runs through `pandas.read_sql_query` on this connection, and `code/02_sql_queries.py` follows the same pattern. A first query counts the people in the extract:
 
 ```{python}
-#| label: sql-connection
+#| label: first-query
 #| echo: true
-#| code-fold: false
 
-conn = sqlite3.connect(DB_PATH)
-
-def run_query(sql: str) -> pd.DataFrame:
-    """Executes a SQL query and returns results as a pandas DataFrame."""
-    return pd.read_sql_query(sql, conn)
+pd.read_sql_query("SELECT COUNT(*) AS people FROM individuals;", con)
 ```
 
-### Relational Matching via `INNER JOIN` and `SELF-JOIN`
+Four operations carry the whole tutorial: `SELECT` chooses columns, `WHERE` filters rows, `JOIN` combines tables on a key, and `GROUP BY` with an aggregate such as `AVG` or `COUNT` summarizes groups.
 
-How do we match children to their parents when both individuals reside in the exact same genealogical survey file? 
+## Matching: joining two generations on identifiers
 
-In SQL, this is accomplished through a **Self-Join**: treating the table as two distinct entities using aliases (`child` as `c` and `father` as `f`). The join condition equates the child's recorded father identifier (`ER32016, ER32017`) with the father's primary key (`ER30001, ER30002`).
-
-```{python}
-#| label: sql-self-join
-#| echo: true
-#| code-fold: false
-
-sql_self_join = """
-SELECT 
-    c.ER30001 AS child_fid,
-    c.ER30002 AS child_pn,
-    f.ER30001 AS father_fid,
-    f.ER30002 AS father_pn,
-    c.ER71426 AS child_inc16,
-    f.V7412 AS father_inc79
-FROM psid_raw AS c
-INNER JOIN psid_raw AS f
-    ON c.ER32016 = f.ER30001
-   AND c.ER32017 = f.ER30002
-WHERE c.ER32016 > 0 
-  AND c.ER32017 > 0
-  AND c.ER71426 > 0 AND c.ER71426 < 9999999
-  AND f.V7412 > 0   AND f.V7412 < 999999
-LIMIT 5;
-"""
-
-sample_pairs = run_query(sql_self_join)
-Markdown(sample_pairs.to_markdown(index=False))
-```
-
-The `INNER JOIN` query above demonstrates the fundamental relational mechanism for linking generations.
-
-#### Programming Logic & Implementation Flow
-This query solves the fundamental panel matching problem: **extracting intergenerational parent-child dyads directly from an all-inclusive survey file without splitting tables**. Its command execution pipeline is:
-1. **Dual logical instantiation (`FROM psid_raw AS c INNER JOIN psid_raw AS f`)**: Aliases the same physical table into two virtual entities representing the offspring (`c`) and the father (`f`).
-2. **Composite pointer alignment (`ON c.ER32016 = f.ER30001 AND c.ER32017 = f.ER30002`)**: Equates the child's recorded father pointers (`ER32016, ER32017`) with the father's primary composite key (`ER30001, ER30002`), establishing biological/household lineage.
-3. **Multi-condition validity filtering (`WHERE ...`)**:
-   - `c.ER32016 > 0 AND c.ER32017 > 0`: Excludes individuals without identified fathers.
-   - `c.ER71426 > 0` and `f.V7412 > 0`: Enforces positive family income to satisfy the real-valued domain of the logarithmic transformation ($\ln(0)$ is undefined).
-   - `f.V7412 < 999999` and `c.ER71426 < 9999999`: Filters survey top-coding codes (6 digits in 1979 vs. 7 digits in 2016) to prevent artificial survey truncation bounds from biasing regression slopes.
-4. **Column projection & aliasing (`SELECT ... AS ...`)**: Extracts only the 6 required identifier and income fields with clear economic variable names, outputting the first 5 records with `LIMIT 5`.
-5. **Achieved Functionality**: Constructs an aligned parent-child dyadic cross-section ready for baseline single-year IGE estimation.
-
-#### Core SQL Concepts Explained
-- **`SELECT` and Column Projection**: Rather than loading hundreds of survey variables, `SELECT` restricts memory transfer to only the essential research columns. Using `AS` renames cryptic PSID catalog codes (e.g., `ER71426` to `child_inc16`) into transparent economic indicators.
-- **`INNER JOIN` and Self-Join**: In generational panels, parents and children coexist in the same database across different interview decades. A self-join enables the table to query itself. The `INNER JOIN` enforces strict set intersection: child records that fail to find a matching father record in the database are cleanly pruned.
-- **`ON` Clause (Composite Equi-Join)**: PSID individuals are uniquely identified only by the combination of 1968 Family ID (`ER30001`) and Person Number (`ER30002`). The `ON` clause must join both fields via `AND`; omitting either produces a Cartesian product with erroneous cousin/uncle linkages.
-- **`WHERE` Filtering**: Evaluates row-level Boolean conditions post-join, preserving model assumptions (positive income for logs) and discarding survey non-response and top-coded outliers.
-
-### Aggregations with `GROUP BY` and `AVG()`
-
-To reduce the influence of transitory income volatility, we compute multi-year available averages of parental income. In SQL, this requires grouping records by `person_id` and applying the `AVG()` aggregate function.
-
-```{python}
-#| label: sql-aggregation
-#| echo: true
-#| code-fold: false
-
-sql_aggregation = """
-SELECT 
-    person_id,
-    COUNT(income_year) AS years_observed,
-    ROUND(AVG(family_income), 2) AS permanent_income,
-    MIN(family_income) AS min_annual_income,
-    MAX(family_income) AS max_annual_income
-FROM annual_income
-WHERE income_year BETWEEN 1979 AND 1983
-GROUP BY person_id
-HAVING COUNT(income_year) >= 3
-ORDER BY permanent_income DESC
-LIMIT 5;
-"""
-
-father_aggregates = run_query(sql_aggregation)
-Markdown(father_aggregates.to_markdown(index=False))
-```
-
-#### Programming Logic & Implementation Flow
-This query addresses the econometric challenge of **mitigating classical measurement error by transforming annual long-panel observations into a smoothed measure of permanent economic status**. Its execution pipeline is:
-1. **Temporal window restriction (`WHERE income_year BETWEEN 1979 AND 1983`)**: Filters the panel down to the 5 early survey waves when fathers were observed.
-2. **Entity grouping (`GROUP BY person_id`)**: Collapses multiple annual rows belonging to the same individual into a single summary record, shifting the data granularity from person-year to person.
-3. **Multi-dimensional metric aggregation (`AVG()`, `COUNT()`, `MIN()`, `MAX()`)**:
-   - `ROUND(AVG(family_income), 2)`: Computes the multi-year arithmetic mean of nominal family income, smoothing out transitory shocks.
-   - `COUNT(income_year)`: Quantifies the number of observed waves per person to measure panel coverage.
-   - `MIN(...)` and `MAX(...)`: Tracks within-person income bounds to screen for zero or negative values.
-4. **Sample quality thresholding (`HAVING COUNT(income_year) >= 3`)**: Imposes a post-aggregation restriction requiring fathers to be observed for at least 3 of the 5 years.
-5. **Sorting & inspection (`ORDER BY ... DESC LIMIT 5`)**: Sorts individuals by permanent income descending and returns the top 5 records for inspection.
-6. **Achieved Functionality**: Compresses noisy annual panel records into a single robust proxy for long-run parental economic status ($\bar{Y}_i^p$) per father.
-
-#### Core SQL Concepts Explained
-- **`GROUP BY` and Granularity Transformation**: The raw `annual_income` table is structured in longitudinal long format (multiple rows per person). `GROUP BY person_id` redefines the row evaluation context, aggregating all annual occurrences for each individual into a single composite group.
-- **Aggregation Functions (`AVG`, `COUNT`, `MIN`, `MAX`)**:
-   - `AVG(family_income)`: Directly operationalizes Solon (1992)'s classical errors-in-variables formula $\text{Var}(\bar{v}_i) = \frac{\sigma_v^2}{T}$. Averaging over $T$ years dampens transitory volatility, reducing attenuation bias.
-   - `COUNT(income_year)`: Returns the count of valid non-null rows in each group.
-   - `MIN(...)` / `MAX(...)`: Defensive boundary statistics to audit data integrity.
-- **`HAVING` vs. `WHERE` Two-Stage Filtering**:
-   - `WHERE` acts **pre-aggregation** on raw table rows (selecting the 1979–1983 window).
-   - `HAVING` acts **post-aggregation** on calculated group summary metrics. `HAVING COUNT(...) >= 3` executes a crucial **bias-variance trade-off**: it excludes individuals with only 1–2 noisy snapshots while avoiding the severe sample attrition and survivorship bias of requiring a strictly balanced 5-year panel.
-
-### Assembling the Econometric Dataset with Common Table Expressions (CTEs)
-
-Using Common Table Expressions (`WITH ... AS`), we modularize the query into logical stages: computing parental averages, computing offspring averages, and joining them together.
-
-```{python}
-#| label: sql-master-query
-#| echo: true
-#| code-fold: false
-
-sql_master = """
-WITH father_avg AS (
-    SELECT 
-        person_id AS father_id,
-        COUNT(income_year) AS father_years_obs,
-        AVG(family_income) AS father_income_avg,
-        MAX(CASE WHEN income_year = 1979 THEN family_income END) AS father_income_1979
-    FROM annual_income
-    WHERE income_year BETWEEN 1979 AND 1983
-    GROUP BY person_id
-    HAVING COUNT(income_year) >= 3
-),
-child_avg AS (
-    SELECT 
-        person_id AS child_id,
-        COUNT(income_year) AS child_years_obs,
-        AVG(family_income) AS child_income_avg,
-        MAX(CASE WHEN income_year = 2016 THEN family_income END) AS child_income_2016,
-        MAX(CASE WHEN income_year = 2016 THEN age END) AS child_age_2017
-    FROM annual_income
-    WHERE income_year IN (2014, 2016, 2018)
-    GROUP BY person_id
-    HAVING COUNT(income_year) >= 1
-)
-SELECT 
-    c.person_id AS child_id,
-    c.sex AS child_sex,
-    ca.child_age_2017,
-    ca.child_income_2016,
-    ca.child_income_avg,
-    ca.child_years_obs,
-    f.person_id AS father_id,
-    fa.father_income_1979,
-    fa.father_income_avg,
-    fa.father_years_obs
-FROM individuals AS c
-INNER JOIN father_avg AS fa
-    ON c.father_id = fa.father_id
-INNER JOIN child_avg AS ca
-    ON c.person_id = ca.child_id
-INNER JOIN individuals AS f
-    ON c.father_id = f.person_id
-WHERE ca.child_income_2016 > 0 
-  AND fa.father_income_1979 > 0
-  AND ca.child_age_2017 BETWEEN 25 AND 55;
-"""
-
-df_analysis = run_query(sql_master)
-print(f"Total matched estimation sample: {len(df_analysis):,} parent-child pairs.")
-print(f"Distinct fathers: {df_analysis['father_id'].nunique():,}")
-```
-
-#### Programming Logic & Implementation Flow
-This query serves as the **master empirical assembly pipeline**, resolving how to **integrate multi-year parental aggregates, multi-year offspring aggregates, single-year baseline benchmarks, and demographic identifiers into a clean econometric dataset**. Its execution pipeline is:
-1. **Parallel generation of cohort aggregates (`WITH father_avg AS (...), child_avg AS (...)`)**:
-   - In `father_avg`: Groups 1979–1983 records by `person_id`, computes 5-year average family income via `AVG()`, pivots 1979 single-year income via `MAX(CASE WHEN income_year = 1979 ...)`, and enforces quality via `HAVING COUNT(...) >= 3`.
-   - In `child_avg`: Groups 2014, 2016, and 2018 records, computes 3-wave average family income, pivots 2016 single-year income and 2017 survey age (`MAX(CASE WHEN income_year = 2016 ...)`), requiring `HAVING COUNT(...) >= 1`.
-2. **Multi-table star join across generations (`FROM individuals c INNER JOIN ... ON ...`)**:
-   - Uses the central genealogical table `individuals c` to anchor child identity;
-   - Joins `father_avg fa` via `c.father_id = fa.father_id` to attach parental multi-year resources;
-   - Joins `child_avg ca` via `c.person_id = ca.child_id` to attach offspring adult outcomes;
-   - Joins `individuals f` via `c.father_id = f.person_id` and projects `f.person_id AS father_id` to secure the father's primary key for sibling clustering.
-3. **Econometric prime-age and validity screening (`WHERE ...`)**:
-   - Restricts `ca.child_income_2016 > 0 AND fa.father_income_1979 > 0` to preserve the log domain across all specifications.
-   - Enforces `ca.child_age_2017 BETWEEN 25 AND 55` to evaluate offspring in their prime working careers.
-4. **Achieved Functionality**: Emits a fully structured 3,755-observation econometric estimation dataset containing single-year snapshots, multi-year averages, age variables, and father cluster IDs.
-
-#### Core SQL Concepts Explained
-- **Common Table Expressions (`WITH ... AS`)**: Modularizes complex analytical workflows into readable, named temporary result sets. By isolating parental aggregation and offspring aggregation into independent CTE blocks, the query avoids unwieldy nested subqueries and enables the SQLite query planner to optimize aggregation before joining.
-- **Conditional Aggregation Pivot (`CASE WHEN` with `MAX`)**:
-   - `MAX(CASE WHEN income_year = 1979 THEN family_income END) AS father_income_1979`
-   - During `GROUP BY` grouping, `CASE WHEN` flags records matching 1979, returning `NULL` for all other years. The outer `MAX()` ignores NULLs, distilling the 1979 value. **This technique extracts single-year snapshots and multi-year averages simultaneously in a single table pass**, avoiding redundant table scans.
-- **Relational Integrity and Cluster Identification**: Explicitly projecting `f.person_id AS father_id` avoids the critical pitfall of selecting `f.father_id` (which would reference the child's grandfather). Ensuring that the cluster ID corresponds to the true biological father is indispensable for cluster-robust inference (`cov_type='cluster'`) that adjusts standard errors for correlated unobservables across siblings.
-- **`BETWEEN` Prime-Age Window**: Restricting offspring to ages 25–55 eliminates student dependency at the lower bound and early retirement or disability attrition at the upper bound.
-
-## Empirical Results: Estimating Intergenerational Elasticity
-
-With our SQL dataset assembled, we estimate the IGE using Ordinary Least Squares (OLS). To facilitate economic interpretation, all income measures are converted to natural logarithms.
-
-Because our sample of 3,755 offspring includes siblings who share 2,177 distinct fathers, observations from the same biological lineage share family-level unobservables. We therefore report **cluster-robust standard errors** grouped by father ID (`cov_type="cluster"`).
-
-```{python}
-#| label: ige-estimation
-#| include: false
-
-# Log-transform incomes
-df_analysis["ln_c_inc16"] = np.log(df_analysis["child_income_2016"])
-df_analysis["ln_c_inc_avg"] = np.log(df_analysis["child_income_avg"])
-df_analysis["ln_f_inc79"] = np.log(df_analysis["father_income_1979"])
-df_analysis["ln_f_inc_avg"] = np.log(df_analysis["father_income_avg"])
-
-# Model 1: Single Year (Child 2016 on Father 1979)
-m1 = sm.OLS(df_analysis["ln_c_inc16"], sm.add_constant(df_analysis["ln_f_inc79"])).fit(
-    cov_type="cluster", cov_kwds={"groups": df_analysis["father_id"]}
-)
-
-# Model 2: Father Multi-Year (Child 2016 on Father 1979-1983 avg)
-m2 = sm.OLS(df_analysis["ln_c_inc16"], sm.add_constant(df_analysis["ln_f_inc_avg"])).fit(
-    cov_type="cluster", cov_kwds={"groups": df_analysis["father_id"]}
-)
-
-# Model 3: Both Multi-Year Permanent Income (Child 2014-2018 avg on Father 1979-1983 avg)
-m3 = sm.OLS(df_analysis["ln_c_inc_avg"], sm.add_constant(df_analysis["ln_f_inc_avg"])).fit(
-    cov_type="cluster", cov_kwds={"groups": df_analysis["father_id"]}
-)
-
-# Models 4 & 5: Life-cycle stratification
-df_young = df_analysis[df_analysis["child_age_2017"] < 35]
-m4 = sm.OLS(df_young["ln_c_inc16"], sm.add_constant(df_young["ln_f_inc_avg"])).fit(
-    cov_type="cluster", cov_kwds={"groups": df_young["father_id"]}
-)
-
-df_prime = df_analysis[df_analysis["child_age_2017"] >= 35]
-m5 = sm.OLS(df_prime["ln_c_inc16"], sm.add_constant(df_prime["ln_f_inc_avg"])).fit(
-    cov_type="cluster", cov_kwds={"groups": df_prime["father_id"]}
-)
-
-# Interaction Model: Slope difference across age brackets
-df_analysis["older"] = (df_analysis["child_age_2017"] >= 35).astype(int)
-df_analysis["interaction"] = df_analysis["ln_f_inc_avg"] * df_analysis["older"]
-X_inter = sm.add_constant(df_analysis[["ln_f_inc_avg", "older", "interaction"]])
-interaction_model = sm.OLS(df_analysis["ln_c_inc16"], X_inter).fit(
-    cov_type="cluster", cov_kwds={"groups": df_analysis["father_id"]}
-)
-```
-
-Table 1 reports the empirical estimates across econometric specifications.
-
-```{python}
-#| label: tbl-results
-#| tbl-cap: "Intergenerational Elasticity (IGE) Estimates Across Model Specifications (Cluster-Robust Standard Errors Grouped by Father)"
-
-results_summary = pd.DataFrame([
-    {
-        "Specification": "1. Single-Year Snapshot (1979 / 2016)",
-        "IGE (Beta)": f"{m1.params['ln_f_inc79']:.3f}",
-        "Father-Clustered SE": f"({m1.bse['ln_f_inc79']:.3f})",
-        "R-squared": f"{m1.rsquared:.3f}",
-        "Sample Size": f"{int(m1.nobs):,}"
-    },
-    {
-        "Specification": "2. Multi-Year Father (1979–83)",
-        "IGE (Beta)": f"{m2.params['ln_f_inc_avg']:.3f}",
-        "Father-Clustered SE": f"({m2.bse['ln_f_inc_avg']:.3f})",
-        "R-squared": f"{m2.rsquared:.3f}",
-        "Sample Size": f"{int(m2.nobs):,}"
-    },
-    {
-        "Specification": "3. Both Multi-Year Averaged",
-        "IGE (Beta)": f"{m3.params['ln_f_inc_avg']:.3f}",
-        "Father-Clustered SE": f"({m3.bse['ln_f_inc_avg']:.3f})",
-        "R-squared": f"{m3.rsquared:.3f}",
-        "Sample Size": f"{int(m3.nobs):,}"
-    },
-    {
-        "Specification": "4. Young Offspring (Age < 35)",
-        "IGE (Beta)": f"{m4.params['ln_f_inc_avg']:.3f}",
-        "Father-Clustered SE": f"({m4.bse['ln_f_inc_avg']:.3f})",
-        "R-squared": f"{m4.rsquared:.3f}",
-        "Sample Size": f"{int(m4.nobs):,}"
-    },
-    {
-        "Specification": "5. Prime-Age Offspring (Age 35–55)",
-        "IGE (Beta)": f"{m5.params['ln_f_inc_avg']:.3f}",
-        "Father-Clustered SE": f"({m5.bse['ln_f_inc_avg']:.3f})",
-        "R-squared": f"{m5.rsquared:.3f}",
-        "Sample Size": f"{int(m5.nobs):,}"
-    }
-])
-
-Markdown(results_summary.to_markdown(index=False))
-```
-
-*Note: All regressions estimate $\ln(Y^{\text{child}}) = \alpha + \beta \ln(Y^{\text{parent}}) + \varepsilon$. Standard errors are adjusted for clustering at the father level ($G = 2,177$ clusters). All estimated coefficients are statistically significant at $p < 0.001$.*
-
-## Economic Analysis: Attenuation Bias and Multi-Year Averaging
-
-A central finding of Gary Solon's landmark 1992 study was that early sociological research had substantially overestimated social mobility because it relied on single-year snapshots of parental income. 
-
-Our empirical results provide strong evidence consistent with this phenomenon:
-
-- In **Model 1**, using a single-year snapshot of father's family income in 1979 and offspring's family income in 2016, the estimated elasticity is **$\beta = 0.303$** ($SE = 0.034$).
-- In **Model 2**, replacing the father's single-year snapshot with a multi-year average of father's family income (1979–1983) while retaining the single-year offspring income (2016), the estimated elasticity rises to **$\beta = 0.500$** ($SE = 0.029$).
-- In **Model 3**, smoothing transitory variations across both generations by averaging father's family income (1979–1983) and offspring family income (2014–2018), the estimated elasticity is **$\beta = 0.467$** ($SE = 0.025$).
-
-```{python}
-#| label: fig-single-vs-multi
-#| fig-cap: "Comparison of Intergenerational Family Income Elasticity: Single-Year Snapshot (Panel A: Model 1, $\\beta = 0.303$) versus Both Generations Multi-Year Averaged (Panel B: Model 3, $\\beta = 0.467$). Model 2 averages father's income alone ($\\beta = 0.500$)."
-
-Image(filename="results/figures/fig1_single_vs_multiyear_ige.png")
-```
-
-### Econometric Mechanism: Classical Errors-in-Variables (CEV)
-
-Let observed log parental income in year $t$ be $y_{it} = y_i^* + v_{it}$, where $y_i^*$ is true permanent income and $v_{it}$ is a transitory shock with variance $\sigma_v^2$. If $v_{it}$ is uncorrelated with permanent income and serially independent, the probability limit of the OLS estimator is:
-
-$$\text{plim } \hat{\beta}_{\text{OLS}} = \beta \cdot \left( \frac{\sigma_{y^*}^2}{\sigma_{y^*}^2 + \sigma_v^2} \right) < \beta$$
-
-The ratio $\frac{\sigma_{y^*}^2}{\sigma_{y^*}^2 + \sigma_v^2}$ is the **reliability ratio**, strictly less than 1. Under ideal classical assumptions, averaging parental income over $T$ available years divides the transitory variance by $T$:
-
-$$\text{Var}(\bar{v}_{i}) = \frac{\sigma_v^2}{T}$$
-
-As $T$ expands, the denominator contracts; under classical assumptions, this reduces attenuation bias and is consistent with the empirical rise in estimated elasticity from $0.303$ in Model 1 to $0.500$ in Model 2 (and $0.467$ in Model 3).
-
-Several empirical nuances accompany this theoretical framework:
-
-1. **Available-Year Averaging**: Our multi-year measures average nominal family income over available survey waves ($T \ge 3$ for fathers in 1979–1983; $T \ge 1$ for offspring in 2014–2018). While price levels are not individually deflated across these narrow windows, nominal averaging over nearby years captures the stable component of family resources.
-2. **Level Averaging vs. Log Averaging**: In practice, survey analysts compute the multi-year average of income levels and take the logarithm, $\ln(\frac{1}{T}\sum_{t=1}^T Y_{it})$, rather than the average of log incomes, $\frac{1}{T}\sum_{t=1}^T \ln(Y_{it})$. By Jensen's inequality, these two operations are not mathematically identical. While classical errors-in-variables models formulate additive shocks directly in log income, averaging income levels dampens transitory volatility and moderates the influence of near-zero values while preserving an intuitive measure of aggregate household resources.
-3. **Price Deflation and Multi-Year Trajectories**: In single-year specifications, converting nominal income to constant dollars using the annual CPI-U (72.6 in 1979 and 240.0 in 2016, with 1982–1984 = 100) subtracts an identical constant $\ln(\text{CPI}_t)$ from every observation, shifting the regression intercept without altering the slope ($\beta = 0.302574$ in both nominal and deflated specifications). For multi-year averages, annual deflators vary across years (CPI-U rose from 72.6 in 1979 to 99.6 in 1983, and from 236.7 in 2014 to 251.1 in 2018). Deflation thus reweights individual years according to household-specific intertemporal income paths, which mathematically can alter the regression slope. As demonstrated in Table 2 below, however, this empirical divergence is negligible: deflating by annual CPI-U shifts the multi-year father coefficient from $0.499514$ to $0.500220$ (+0.0007), and the two-generation average from $0.466527$ to $0.467357$ (+0.0008). Both round to $0.500$ and $0.467$ at three decimal places, confirming that price adjustments do not materially alter empirical estimates.
-
-```{python}
-#| label: tbl-cpi
-#| tbl-cap: "Sensitivity of Estimated Elasticity to Annual CPI-U Deflation (1982–1984 = 100)"
-
-cpi_df = pd.read_csv("results/tables/cpi_deflation_sensitivity.csv")
-Markdown(cpi_df.to_markdown(index=False))
-```
-
-```{python}
-#| label: fig-attenuation
-#| fig-cap: "Impact of Transitory Income Averaging on Estimated Intergenerational Elasticity (with 95% Clustered Confidence Intervals)"
-#| out-width: 55%
-
-Image(filename="results/figures/fig3_attenuation_bias_comparison.png")
-```
+The parent pointers are composite keys—a 1968 family number and a person number. Neither half is unique on its own: 47,746 people share 4,265 family numbers, and person numbers run from 1 to 291 and repeat across families. Only the pair identifies a person, so the join must match both halves. Collapsing each pair into a single `parent_id` makes the join readable. The view definition also separates the two basic query steps: `SELECT` is the projection and chooses which columns survive, while `WHERE` is the filter and chooses which rows survive.
 
 ```{=latex}
 \newpage
 ```
 
-### Sensitivity Analysis and Household Role Validation
-
-Table 3 evaluates the sensitivity of our baseline estimates across alternative sample restrictions, directly addressing potential distortions from extreme low-income values, household-headship assignment, parental age, and panel balance.
-
-```{python}
-#| label: tbl-robustness
-#| tbl-cap: "Sensitivity Analysis: Outlier Truncation, Household-Role Restrictions, Parental Age, and Balanced Panels"
-
-rob_df = pd.read_csv("results/tables/robustness_results.csv")
-Markdown(rob_df.to_markdown(index=False))
+```sql
+CREATE VIEW parent_child AS
+SELECT ER30001 * 1000 + ER30002 AS child_id,
+       ER32016 * 1000 + ER32017 AS parent_id, 'father' AS relation
+FROM psid_raw
+WHERE ER32016 > 0 AND ER32016 <> 999 AND ER32017 > 0
+UNION ALL
+SELECT ER30001 * 1000 + ER30002, ER32009 * 1000 + ER32010, 'mother'
+FROM psid_raw
+WHERE ER32009 > 0 AND ER32009 <> 999 AND ER32010 > 0;
 ```
 
-*Note: Cluster-robust standard errors grouped by father ID are reported in parentheses.*
-
-The sensitivity results in Table 3 provide valuable insights:
-
-1. **Low-Income Truncation**: Excluding 9 observations with parental or child income $\le \$100$ raises the single-year coefficient from $0.303$ to $0.356$, while the father-averaged coefficient remains virtually unchanged at $0.502$ (reflecting that logarithmic estimation is sensitive to extreme near-zero values).
-
-2. **Household-Role Proxies and Validation**: In 1980, 70.1% of matched fathers ($N = 2,634$) are recorded as household heads, while 12.7% ($N = 475$) are recorded as sons and 16.0% have code 0. Restricting the sample to fathers recorded as household heads in 1980 yields $\beta = 0.349$ (single-year) and $\beta = 0.513$ (multi-year). In the offspring generation, requiring heads or spouses with sequence numbers under 50 (`ER34502 < 50`, $N = 3,377$) excludes mover-outs referencing previous households, yielding $\beta = 0.308$ and $\beta = 0.520$. Restricting both generations to these household-role proxies ($N = 2,462$) produces $\beta = 0.354$ and $\beta = 0.523$.
-
-3. **Parental Prime-Age Truncation**: Restricting the sample to fathers who were between ages 25 and 54 in 1979 ($N = 2,197$) yields $\beta = 0.370$ (single-year) and $\beta = 0.559$ (multi-year). While point estimates shift upward when excluding very young fathers whose early recorded family incomes may reflect their parents' households, the multi-year attenuation gap remains substantial ($0.189$ elasticity units).
-
-4. **Balanced Panel Restrictions**: Requiring a strictly balanced panel with all five years observed for fathers and all three waves observed for offspring ($N = 3,190$) yields $\beta = 0.283$ (single-year) and $\beta = 0.493$ (multi-year). The persistence of the single-year versus multi-year difference in the balanced sample (a gap of $0.210$, compared to $0.197$ in the full sample) suggests that incomplete income histories are unlikely to be the sole explanation for the observed pattern.
-
-Importantly, these sample restrictions function as proxies rather than definitive proof of economic independence, as a father's 1980 headship code does not guarantee that his 1979 family income represents an independent adult household. Nonetheless, across all specifications, multi-year averaging increases estimated persistence by approximately 0.146 to 0.212 elasticity units, a pattern consistent with the reduction of transitory measurement error across alternative household definitions.
-
-## Age Differences in Estimated IGE: Empirical Evidence on Life-Cycle Variation
-
-While averaging parental income addresses errors in the *independent variable*, how does the timing of observing the *dependent variable* (offspring income) affect the estimates?
-
-Economists previously assumed that classical measurement error in the dependent variable merely increases standard errors without biasing the point estimate. However, Haider & Solon (2006) and Grawe (2006) demonstrated that this assumption fails due to **life-cycle bias**.
-
-In our sample, stratifying offspring by age in 2017 reveals a pronounced difference:
-
-- For offspring observed **before age 35** ($N = 1,573$), the estimated IGE is **$\beta = 0.429$** ($SE = 0.038$).
-- For offspring observed in **prime working years (ages 35–55)** ($N = 2,182$), the estimated IGE rises to **$\beta = 0.537$** ($SE = 0.039$).
-
-A formal interaction regression with cluster-robust standard errors yields an estimated slope difference of $\Delta \beta = 0.108$ ($SE = 0.052, p = 0.038$), confirming a statistically significant difference between younger and older age brackets. Partitioning offspring into four distinct career stages in Figure 3 reveals:
-
-- **Ages 25–29**: $\beta = 0.390$ ($SE = 0.050$, $N = 724$)
-- **Ages 30–34**: $\beta = 0.473$ ($SE = 0.053$, $N = 849$)
-- **Ages 35–41**: $\beta = 0.556$ ($SE = 0.051$, $N = 989$)
-- **Ages 42–55**: $\beta = 0.544$ ($SE = 0.057$, $N = 1,193$)
+`JOIN ... ON` then combines the two tables along a matching key: for each child row it finds the parent row whose ID equals the child's `parent_id`. The key must be an identifier, never a name: names repeat, change, and are misspelled. Because a child appears twice in the view—once per parent—we group and count before trusting the match.
 
 ```{python}
-#| label: fig-lifecycle
-#| fig-cap: "Age Differences in Estimated Intergenerational Elasticity Across Offspring Cohorts in 2017"
-#| out-width: 80%
+#| label: match-counts
+#| echo: false
 
-Image(filename="results/figures/fig2_lifecycle_bias.png")
+sql = """
+SELECT relation,
+       COUNT(*)                  AS links,
+       COUNT(DISTINCT parent_id) AS parents
+FROM parent_child
+GROUP BY relation;
+"""
+display(Markdown(f"```sql{sql}```"))
+pd.read_sql_query(sql, con)
 ```
-
-### Economic Mechanism of Life-Cycle Bias
-
-Why does the estimated IGE rise across early career stages and stabilize in mid-career?
-
-1. **Heterogeneous Earnings Trajectories**: High-earning children born to high-income parents invest heavily in tertiary education. In their twenties, they receive modest trainee wages, whereas peers with less parental education enter the labor market earlier. As careers mature, wage trajectories diverge.
-2. **Left-Hand-Side Non-Classical Error**: Let annual child log income relate to permanent income by $y_{it}^{\text{child}} = \lambda_t y_i^{\text{child}*} + u_{it}$. Haider & Solon (2006) provide a theoretical benchmark where $\lambda_t < 1$ for young workers (e.g., $\lambda_t \approx 0.75$ in early adulthood), crosses $1$ around ages 38–42, and stabilizes thereafter:
-   $$\text{plim } \hat{\beta}_{\text{OLS}} = \lambda_t \beta$$
-   Measuring offspring income in their late twenties thus contracts $\beta$. Because our analysis examines cross-sectional age cohorts in 2017 rather than tracking the same individuals longitudinally across their careers, this pattern captures age-cohort associations. The significant interaction test confirms that regression slopes differ across age cohorts; while this divergence is consistent with life-cycle attenuation (Haider & Solon, 2006; Grawe, 2006; Nybom & Stuhler, 2016), cross-sectional data cannot fully disentangle pure life-cycle progression from macroeconomic cohort trends and evolving family structure.
-
-### Timing of Parental Income Measurement and Parental Age Heterogeneity
-
-Two interconnected methodological considerations warrant careful examination regarding parental income timing:
-
-1. **Child Birth Timing Relative to Parental Observation**: Because offspring observed in 2017 span ages 25 to 55, their birth cohorts range from 1962 to 1992:
-   - Approximately **55.2%** of matched offspring ($N = 2,071$) were born after 1979 (aged under 38 in 2017).
-   - Approximately **37.3%** of matched offspring ($N = 1,402$) were born after 1983 (aged under 34 in 2017).
-   Consequently, for children born after 1979 or 1983, parental family income in 1979–1983 was observed *prior to* or during earliest infancy, rather than during their school-age or adolescent upbringing.
-
-2. **Parental Age at Observation**: In the 1979–1983 window, fathers themselves were at diverse life-cycle stages across the 3,755 matched parent-child observations (representing 2,177 distinct fathers):
-   - **2,197 matched observations (58.5%)** involved fathers aged 25–54 in 1979 (prime earning years, representing 1,227 distinct fathers).
-   - **1,314 matched observations (35.0%)** involved fathers younger than 25 in 1979 (representing 778 distinct fathers).
-   - **64 matched observations (1.7%)** involved fathers older than 54 in 1979 (representing 46 distinct fathers).
-   - **180 matched observations (4.8%)** had invalid or unrecorded father birth years (`ER32018`, representing 135 distinct fathers).
-   For young fathers under age 25, recorded 1979 family income may partly reflect the household of their own parents (the child's grandparents), rather than an established independent career.
-
-In the intergenerational mobility literature initiated by Solon (1992), measuring parental income over an early fixed historical window serves as a pragmatic proxy for long-run parental economic status, human capital, and durable family background. However, parental age and family structure vary substantially across this sample. When we restrict estimation exclusively to matched observations where fathers were in prime earning ages (25–54 in 1979, Table 3), the estimated elasticity rises from $0.303$ to $0.370$ (single-year) and from $0.500$ to $0.559$ (multi-year), confirming that multi-year attenuation persists robustly while highlighting that parental observation timing influences baseline levels.
-
-### Controlled Simulation: Illustrative Demonstration of Life-Cycle Bias
-
-While our empirical findings in the PSID establish a pronounced empirical divergence between young and prime-age offspring cohorts, observational survey data face an intrinsic **identification challenge**: true lifetime economic status ($y^*$) is unobservable, and cross-sectional age comparisons inevitably conflate pure life-cycle progression with historical macroeconomic cohort shifts. 
-
-To isolate the life-cycle transmission mechanism from confounding trends, we introduce a controlled numerical simulation ($N = 10,000$ parent-child dyads). In this synthetic setting, the true population intergenerational elasticity is held invariant at $\beta^* \equiv 0.500$, and parental permanent income is observed without measurement error. Consequently, any age-dependent variation in estimated OLS slopes arises solely from the theoretical structure of individual earnings dynamics.
-
-#### Data Generating Process (DGP) and Parameter Calibration
-
-The simulation environment is calibrated around three foundational equations:
-
-1. **Parental Permanent Log Income**:
-   $$y_i^{\text{parent}*} \sim \mathcal{N}(\mu_p^* = 10.50, \sigma_p^2 = 0.60^2)$$
-   - *Calibration Rationale*: Centering permanent log income at $10.50$ implies a median family income of $\exp(10.50) \approx \$36,300$ in 1980 baseline dollars, closely tracking the historical U.S. median household income. The standard deviation $\sigma_p = 0.60$ reflects realistic empirical dispersion across the family income distribution (corresponding to a Gini coefficient of approximately 0.33).
-
-2. **Intergenerational Transmission**:
-   $$y_i^{\text{child}*} = 5.25 + 0.50 \cdot y_i^{\text{parent}*} + \varepsilon_i, \quad \varepsilon_i \sim \mathcal{N}(0, \sigma_\varepsilon^2 = 0.40^2)$$
-   - *Calibration Rationale*: The baseline slope is pinned to $\beta^* = 0.500$. Setting the intercept to $5.25$ enforces a **stationary distribution** across generations:
-     $$\mathbb{E}[y_i^{\text{child}*}] = 5.25 + 0.50 \times \mathbb{E}[y_i^{\text{parent}*}] = 5.25 + 0.50(10.50) = 10.50$$
-     guaranteeing that offspring have the same long-run central income location. The shock variance $\sigma_\varepsilon^2 = 0.40^2$ yields an $R^2 = \frac{0.50^2 \times 0.60^2}{0.50^2 \times 0.60^2 + 0.40^2} = \frac{0.09}{0.25} = 36.0\%$, aligning with empirical benchmarks of family background explanatory power.
-
-3. **Age-Specific Earnings Dynamics**:
-   Following the theoretical framework of Haider & Solon (2006) and Nybom & Stuhler (2016), annual earnings at age $t$ deviate from lifetime permanent potential through age-specific level shifts ($\mu_t$), slope loading factors ($\lambda_t$), and transitory shocks ($u_{it}$):
-   $$y_{it}^{\text{child}} = \mu_t + \lambda_t (y_i^{\text{child}*} - \mu^*) + u_{it}$$
-   - *Level Factors ($\mu_t$)*: We specify $\mu_{25} = 9.90$, $\mu_{30} = 10.20$, $\mu_{35} = 10.45$, $\mu_{40} = 10.60$, and $\mu_{50} = 10.50$. This mimics a standard concave Mincerian experience-earnings profile, reflecting wage growth that peaks around age 40 and gently plateaus thereafter.
-   - *Slope Factors ($\lambda_t$)*: In early adulthood ($\lambda_{25} = 0.70$), highly educated individuals with steep lifetime earnings profiles earn modest starter wages, compressing cross-sectional earnings dispersion relative to lifetime inequality. By age 40 ($\lambda_{40} = 1.05$), human capital investments are fully realized, causing cross-sectional inequality to expand and cross the permanent benchmark.
-   - *Transitory Noise ($u_{it}$)*: Drawn from $\mathcal{N}(0, \sigma_u^2 = 0.30^2)$, capturing annual health, bonus, or job-transition shocks.
-
-#### Mathematical Derivation of Attenuation in the Simulation
-
-When estimating the regression of annual offspring income at age $t$ on parental permanent income:
-$$\ln(y_{it}^{\text{child}}) = \alpha_t + \beta_t y_i^{\text{parent}*} + e_{it}$$
-
-The probability limit of the OLS slope estimator is:
-$$\text{plim } \hat{\beta}_t = \frac{\text{Cov}(y_{it}^{\text{child}}, y_i^{\text{parent}*})}{\text{Var}(y_i^{\text{parent}*})}$$
-
-Substituting the DGP equation $y_{it}^{\text{child}} = \mu_t + \lambda_t (y_i^{\text{child}*} - \mu^*) + u_{it}$:
-$$\text{Cov}(y_{it}^{\text{child}}, y_i^{\text{parent}*}) = \text{Cov}\Big(\mu_t + \lambda_t y_i^{\text{child}*} - \lambda_t \mu^* + u_{it}, \; y_i^{\text{parent}*}\Big)$$
-
-Because constants have zero covariance and transitory shocks are orthogonal to parental traits ($\text{Cov}(u_{it}, y_i^{\text{parent}*}) = 0$), this simplifies directly to:
-$$\text{Cov}(y_{it}^{\text{child}}, y_i^{\text{parent}*}) = \lambda_t \cdot \text{Cov}(y_i^{\text{child}*}, y_i^{\text{parent}*})$$
-
-Therefore, the theoretical population slope equals:
-$$\text{plim } \hat{\beta}_t = \lambda_t \cdot \left( \frac{\text{Cov}(y_i^{\text{child}*}, y_i^{\text{parent}*})}{\text{Var}(y_i^{\text{parent}*})} \right) = \lambda_t \beta^*$$
-
-Centering the life-cycle equation around $\mu^*$ mathematically isolates level wage growth from slope loading. Consequently, the estimated intergenerational elasticity is directly proportional to $\lambda_t$, demonstrating why early-career observations systematically underestimate lifetime persistence.
-
-Table 4 evaluates these analytical predictions against finite-sample OLS regressions ($N = 10,000$).
 
 ```{python}
-#| label: tbl-simulation
-#| tbl-cap: "Controlled Simulation: Illustrative Life-Cycle Bias Under Known True Elasticity (Beta* = 0.50)"
+#| label: duplicate-check
+#| echo: false
 
-np.random.seed(42)
-N_sim = 10000
-true_b = 0.50
-p_perm = np.random.normal(10.50, 0.60, N_sim)
-c_perm = 5.25 + true_b * p_perm + np.random.normal(0, 0.40, N_sim)
-
-mean_log_by_age = {25: 9.90, 30: 10.20, 35: 10.45, 40: 10.60, 50: 10.50}
-lam_map = {25: 0.70, 30: 0.85, 35: 0.95, 40: 1.05, 50: 1.00}
-sim_rows = []
-for age, lam in lam_map.items():
-    u_shock = np.random.normal(0, 0.30, N_sim)
-    y_current = mean_log_by_age[age] + lam * (c_perm - 10.50) + u_shock
-    reg = sm.OLS(y_current, sm.add_constant(p_perm)).fit()
-    b_est = reg.params[1]
-    se_est = reg.bse[1]
-    pop_slope = lam * true_b
-    atten = (b_est - true_b) / true_b * 100.0
-    sim_rows.append({
-        "Offspring Age": age,
-        "Assumed Factor (lambda)": f"{lam:.2f}",
-        "True Benchmark (Beta*)": f"{true_b:.2f}",
-        "Population Slope (lambda*Beta*)": f"{pop_slope:.3f}",
-        "Simulated Estimate (Beta)": f"{b_est:.3f}",
-        "Standard Error": f"({se_est:.3f})",
-        "Relative Estimation Bias (%)": f"{atten:+.1f}%"
-    })
-
-sim_table = pd.DataFrame(sim_rows)
-Markdown(sim_table.to_markdown(index=False))
+sql = """
+SELECT child_id, relation, COUNT(*) AS n
+FROM parent_child
+GROUP BY child_id, relation
+HAVING COUNT(*) > 1;
+"""
+display(Markdown(f"```sql{sql}```"))
+pd.read_sql_query(sql, con)
 ```
 
-The simulation results in Table 4 numerically validate the analytical derivations:
+An empty second table is the point: `HAVING` filters groups after aggregation, so a non-empty result would mean some child acquired two fathers.
 
-- **Early-Career Compression**: At age 25 ($\lambda_{25} = 0.70$), the theoretical slope is $\lambda_{25} \beta^* = 0.350$. The finite-sample estimate yields $\hat{\beta}_{25} = 0.359$ ($SE = 0.007$), representing a $-28.2\%$ relative bias away from the true population benchmark of $0.500$.
-- **Mid-Career Recovery**: By age 40 ($\lambda_{40} = 1.05$), the theoretical slope expands to $0.525$, with the finite-sample regression yielding $\hat{\beta}_{40} = 0.508$ ($SE = 0.009$, $+1.5\%$ relative bias).
-- **Sampling Precision**: With $N = 10,000$ dyads, the simulation standard errors ($0.007$–$0.009$) tightly bound the point estimates around their theoretical probability limits, confirming that the numerical deviations from true $\beta^*$ are governed by structural life-cycle compression rather than sampling noise.
+```{=latex}
+\newpage
+```
 
-This controlled simulation demonstrates from first principles why observing offspring in their twenties understates intergenerational persistence, providing rigorous theoretical foundation for our empirical PSID age-gradient findings.
+## Measurement: one year versus several
 
-## Key Takeaways
+Each generation gets two measures: a single year and a multi-year mean. `GROUP BY` partitions rows into groups that share a key—here, one group per person—and aggregation collapses each group into one summary row: `AVG` averages the group's incomes, and `COUNT` records how many waves the person contributes.
 
-1. **SQL as an Applied Econometric Foundation**: Tracking intergenerational mobility is fundamentally a relational database challenge. Using **composite primary-foreign key self-joins** on 1968 identifiers (`ER30001, ER30002` to `ER32016, ER32017`), Python and SQLite connect parents and children across 50 years of panel data without complex manual array operations.
-2. **Single-Year Incomes Understate Persistence**: Measuring parental income in a single year yields an estimate of **$\beta = 0.303$**, consistent with attenuation bias from transitory income fluctuations. Multi-year averaging reduces transitory fluctuations, raising estimated persistence to **$\beta \approx 0.500$**—consistent with substantial continuity of family economic status across generations.
-3. **The Role of Life-Cycle Timing**: Measuring offspring income before age 35 yields substantially lower persistence estimates ($\beta = 0.429$) relative to observation in prime working years ($\beta = 0.537$). Reliable assessments of intergenerational persistence require observing offspring during career maturity.
-4. **Reproducibility in Applied Economics**: Combining an indexed relational database (`sqlite3`) with modern statistical estimation (`statsmodels`) and literate programming (`Quarto`) creates a transparent, auditable pipeline from raw survey extracts to empirical findings.
+```{python}
+#| label: measures
+#| echo: false
 
----
+sql = """
+SELECT person_id,
+       COUNT(*)           AS years,
+       AVG(family_income) AS mean_income
+FROM annual_income
+WHERE survey_year BETWEEN 1980 AND 1984
+  AND family_income > 0
+GROUP BY person_id
+HAVING COUNT(*) >= 3
+ORDER BY mean_income DESC
+LIMIT 3;
+"""
+display(Markdown(f"```sql{sql}```"))
+pd.read_sql_query(sql, con)
+```
 
-## References
+With both measures built, the analysis file is one join away. Because the identifiers do not change across waves, the same query works for any pair of windows—only the two parameters move:
 
-- Becker, G. S., & Tomes, N. (1979). An Equilibrium Theory of the Distribution of Income and Intergenerational Mobility. *Journal of Political Economy*, 87(6), 1153–1189.
-- Chetty, R., Hendren, N., Kline, P., & Saez, E. (2014). Where is the Land of Opportunity? The Geography of Intergenerational Mobility in the United States. *Quarterly Journal of Economics*, 129(4), 1553–1623.
-- Grawe, N. D. (2006). Lifecycle Bias in Estimates of Intergenerational Earnings Persistence. *Labour Economics*, 13(5), 551–570.
-- Haider, S., & Solon, G. (2006). Life-Cycle Variation in the Association between Current and Lifetime Earnings. *American Economic Review*, 96(4), 1308–1320.
-- Nybom, M., & Stuhler, J. (2016). Heterogeneous Income Profiles and Lifecycle Bias in Intergenerational Mobility. *Journal of Human Resources*, 51(1), 239–268.
-- Solon, G. (1992). Intergenerational Income Mobility in the United States. *American Economic Review*, 82(3), 393–408.
-- Solon, G. (1999). Intergenerational Mobility in the Labor Market. In O. Ashenfelter & D. Card (Eds.), *Handbook of Labor Economics* (Vol. 3, pp. 1761–1800). Elsevier.
+```sql
+SELECT pc.child_id, pc.parent_id,
+       AVG(p.family_income) AS parent_mean_income,
+       AVG(c.family_income) AS child_mean_income
+FROM parent_child AS pc
+JOIN annual_income AS p
+  ON p.person_id = pc.parent_id
+ AND p.survey_year BETWEEN :parent_y1 AND :parent_y2
+JOIN annual_income AS c
+  ON c.person_id = pc.child_id
+ AND c.survey_year BETWEEN :child_y1 AND :child_y2
+WHERE pc.relation = 'father'
+GROUP BY pc.child_id, pc.parent_id;
+```
+
+`parent_child` supplies the link, the two joins attach one parent's and one child's person-year rows, and `GROUP BY` collapses them into averages. `code/03_income_measures.py` adds the age and window filters that leave 2,869 pairs.
+
+Two cleaning rules matter. First, missing values are coded rather than blank: `0` means "inapplicable", `999999` is a top code, and negative incomes appear only after 1994. Second, `family_income` belongs to the family, not the person. A flag, `is_own_family`, marks the rows where the respondent is the head, spouse, or partner. Without it, a thirty-year-old still living with parents would have parental income recorded as their own.
+
+```{python}
+#| label: tbl-descriptives
+#| tbl-cap: "Income measures used below (nominal dollars, father-child sample)"
+
+desc = pd.read_csv("results/tables/descriptive_statistics.csv")
+desc = desc[desc["measure"].str.contains("income")]
+show = (desc[["measure", "n", "mean", "median"]]
+        .rename(columns={"measure": "Measure", "n": "N",
+                         "mean": "Mean", "median": "Median"}))
+show["Mean"] = show["Mean"].map(lambda x: f"${x:,.0f}")
+show["Median"] = show["Median"].map(lambda x: f"${x:,.0f}")
+Markdown(show.to_markdown(index=False))
+```
+
+## Estimating the IGE
+
+The model is
+
+$$\ln Y_i^{\text{child}} = \alpha + \beta \ln Y_i^{\text{parent}} + \varepsilon_i,$$
+
+where $\beta$ is the IGE. Standard errors are clustered by father because siblings share a father and are not independent observations.
+
+```{python}
+#| label: tbl-main
+#| tbl-cap: "IGE estimates, standard errors clustered by father"
+
+main = pd.read_csv("results/tables/ige_regression_results.csv")
+show = (main[["specification", "beta", "std_error", "n"]]
+        .rename(columns={"specification": "Specification", "beta": "IGE",
+                         "std_error": "Clustered SE", "n": "N"}))
+Markdown(show.to_markdown(index=False, floatfmt=".3f"))
+```
+
+![Binned scatter of log child income on log parental income: single year (left) versus multi-year means (right).](results/figures/fig2_single_vs_multiyear_ige.png){#fig-binscatter width=95%}
+
+Replacing one year of parental income with a five-year mean raises the estimate from 0.343 to 0.536, a 56 percent increase. Averaging the child's income as well pulls it back to 0.493.
+
+
+
+## Life-cycle bias: what early measurement does
+
+Timing matters on the dependent variable too. Splitting the person-year panel by the child's age at measurement gives a clear pattern: the IGE is 0.362 at ages 25–29, rises to 0.587 at 35–41, and falls back to 0.499 at 42–55. The youngest group is **0.225 lower** than the early-forties peak (SE 0.085, p = 0.008).
+
+![IGE by child age at measurement, with 95 percent confidence intervals clustered by father.](results/figures/fig3_lifecycle_bias.png){#fig-age width=72%}
+
+The same people therefore look more or less mobile depending on the age at which they are observed: a single year early in a career captures only part of the persistence that shows up later. This comparison is cross-sectional, so it cannot fully separate career progression from cohort differences.
+
+## Why averaging helps
+
+The estimates above answer the second half of our question. A single year of parental income is a snapshot at one point in the life cycle: it reflects where the person sits on the age–earnings profile as well as one-off shocks such as a bonus or a layoff. The age gradient shows the consequence: moving the child's measurement age from 25–29 to 35–41 raises the IGE from 0.36 to 0.59. Averaging over several years averages across ages and shocks, which brings the estimate closer to permanent income and makes it less sensitive to the measurement window.
+
+## Key takeaways
+
+- **The matching recipe generalizes.** `ER30001` + `ER30002` and the parent pointers never change across waves, so the same join matches any pair of years; only the year filters move.
+- **One year of income is not enough.** A single year of parental income gives an IGE of 0.34; a five-year mean gives 0.54.
+- **When you measure matters too.** The estimate is 0.36 when the child is 25–29 and 0.59 at 35–41.
+- **Practical rule.** Average income over several years and observe children in mature careers; report the window, the sample size, and clustered standard errors.

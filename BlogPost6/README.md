@@ -1,118 +1,97 @@
-# Blog Post 6: Matching Parents and Children with SQL in Python
+# Blog Post 6 — Matching Parents and Children with SQL in Python
 
-**Course**: AEDS 6400: Computational Methods for Economists  
-**Author**: Jingyang Zuo  
-**Date**: October 19, 2026  
-**Primary Question**: *How can relational SQL operations within Python be leveraged to track family lineages in longitudinal panel data, estimate the Intergenerational Elasticity (IGE) of economic status, and empirically diagnose classic econometric pitfalls such as attenuation bias and life-cycle bias?*  
-**Data Source**: Panel Study of Income Dynamics (PSID), Survey Research Center, Institute for Social Research, University of Michigan (1968–2023 Cross-Year Extract `J366413`).  
-**Methodological Key**: Class 12 SQL workflow in Python (`sqlite3`, `pandas`, `statsmodels`), database normalization, composite primary/foreign key self-joins, multi-year window aggregation (`GROUP BY`, `AVG()`), and econometric OLS estimation with cluster-robust standard errors.
+Replication package for a tutorial on using SQL inside Python to link parents and
+children in PSID microdata, estimate the intergenerational elasticity (IGE), and
+show why single-year income measures are biased.
 
----
+## Data
 
-## 1. Project Overview & Economic Motivation
+PSID Data Center custom extract **J366413** (47,746 persons, 52 variables), from
+the [PSID Data Center](https://simba.isr.umich.edu/). Files in `data/`:
 
-Measuring the degree to which economic advantage is transmitted across generations is central to public economics, labor economics, and social mobility research (Becker & Tomes, 1979; Solon, 1992, 1999; Chetty et al., 2014). The canonical econometric model parameterizes intergenerational mobility via the **Intergenerational Elasticity (IGE)**, $\beta$:
-$$\ln(Y_{i}^{\text{child}}) = \alpha + \beta \ln(Y_{i}^{\text{parent}}) + \varepsilon_i$$
-where $\beta$ captures the elasticity of offspring income with respect to parental income (often interpreted as an index of intergenerational economic persistence).
+| File | Description |
+|---|---|
+| `J366413.zip` | Original download |
+| `J366413.xlsx` | 52 variables x 47,746 persons |
+| `J366413_labels.txt` | Variable code to label mapping |
+| `J366413_codebook.html` | Official codebook |
+| `psid_intergen.db` | SQLite database built by `code/01_build_database.py` |
 
-However, estimating $\beta$ in applied research presents severe computational and econometric hurdles:
-1. **Lineage Linkage in Complex Panel Data**: Household survey respondents transition from dependent children into independent family heads over decades. Tracking family trees requires relational querying over longitudinal identifiers.
-2. **Attenuation Bias (Transitory Income Shocks)**: Observing parental family income in a single snapshot year introduces classical errors-in-variables (CEV) due to transitory unemployment, bonuses, or illness, biasing OLS estimates downward toward zero.
-3. **Life-Cycle Bias**: Offspring observed early in their careers (ages 25–32) have not yet realized their permanent lifetime earnings trajectory, particularly high-education individuals whose earnings profiles steepen with age (Haider & Solon, 2006; Grawe, 2006).
+## Quick start
 
-This tutorial blog post provides an end-to-end, reproducible guide demonstrating how **SQL within Python** (`sqlite3`) solves the data wrangling challenge, and empirically illustrates how multi-year averaging and age-specific measurement mitigate attenuation and life-cycle biases using 47,746 PSID individuals and 3,755 matched parent-child pairs.
+```bash
+python3 code/01_build_database.py     # raw extract -> data/psid_intergen.db
+python3 code/02_sql_queries.py        # parent-child links and duplicate checks
+python3 code/03_income_measures.py    # single-year and multi-year income measures
+python3 code/04_ige_analysis.py       # regressions, life-cycle, tables and figures
+```
 
----
+Requirements: Python 3.10+, pandas, numpy, statsmodels, matplotlib.
+`01_build_database.py` reads the `.xlsx` directly; no manual conversion step is needed.
 
-## 2. Directory Structure
 
-This project follows the strict reproducibility and file organization standards of AEDS 6400:
+## Render the post
+
+```bash
+quarto render BlogPost6.qmd --to html   # self-contained BlogPost6.html
+quarto render BlogPost6.qmd --to pdf    # BlogPost6.pdf
+```
+
+The HTML file embeds all figures, so it can be published as a single file.
+
+## Repository layout
 
 ```text
 6/
-├── data/
-│   ├── J366413.csv               # Raw extract from PSID Data Center (47,746 rows, 52 variables)
-│   ├── J366413.xlsx              # Original downloaded Excel workbook
-│   ├── J366413_codebook.html     # Official PSID variable codebook & documentation
-│   ├── J366413_labels.txt        # Variable definition labels
-│   ├── J366413.zip               # Original download archive
-│   └── psid_intergen.db          # Relational SQLite database generated programmatically
 ├── code/
-│   ├── 01_build_database.py      # Cleans raw extract and builds relational SQLite schema
-│   ├── 02_sql_queries.py         # Demonstrates SELECT, SELF-JOIN, and GROUP BY aggregations
-│   └── 03_ige_analysis.py        # Estimates IGE models, life-cycle splits, and exports figures/tables
+│   ├── 01_build_database.py     # schema, cleaning, missing codes
+│   ├── 02_sql_queries.py        # SELECT / JOIN / GROUP BY, duplicate checks
+│   ├── 03_income_measures.py    # GROUP BY + AVG: single year vs multi-year
+│   └── 04_ige_analysis.py       # IGE, life-cycle gradient, figures
+├── data/                  # raw extract + SQLite database
 ├── results/
-│   ├── figures/
-│   │   ├── fig1_single_vs_multiyear_ige.png      # Scatter & OLS comparison: Single vs Multi-Year
-│   │   ├── fig2_lifecycle_bias.png               # Age-cohort gradient demonstrating life-cycle bias
-│   │   └── fig3_attenuation_bias_comparison.png  # Bar plot of IGE attenuation recovery
-│   └── tables/
-│       ├── ige_regression_results.csv            # Empirical regression output table
-│       ├── lifecycle_bias_by_age.csv             # Subgroup estimates across age bins
-│       └── robustness_results.csv                # Robustness and household validation table
-├── BlogPost6.qmd                 # Main Quarto source document (Tutorial & empirical analysis)
-├── BlogPost6.html                # Compiled self-contained HTML publication
-├── BlogPost6.pdf                 # Compiled publication-ready PDF report
-└── README.md                     # Replication instructions and documentation
+│   ├── tables/            # csv outputs
+│   └── figures/           # png outputs
+└── README.md
 ```
 
----
+## Database schema
 
-## 3. Replication Instructions
+| Table | Rows | Contents |
+|---|---|---|
+| `waves` | 8 | survey year to income year and source variable names |
+| `variables` | 52 | variable code to official label |
+| `psid_raw` | 47,746 | delivered columns, raw missing codes preserved |
+| `individuals` | 47,746 | sex, parent pointers, birth year |
+| `annual_income` | 177,541 | person-wave long table |
+| `parent_child` (view) | 68,674 | `child_id`, `parent_id`, `relation` |
 
-All analysis is 100% reproducible directly from the command line using standard Python data science libraries.
+## Measurement notes
 
-### Prerequisites
-Ensure Python 3.9+ and the standard scientific environment are installed:
-```bash
-pip install pandas numpy statsmodels matplotlib seaborn tabulate ipykernel
-python3 -m ipykernel install --user --name python3 --display-name "Python 3"
-```
+1. `family_income` is **family** income. `is_own_family = 1` marks the rows where
+   the person is the head, spouse, or partner of the family unit, i.e. the rows
+   that can be read as that person's own income.
+2. Relationship codes change in 1983: 1980-82 use 1/2/9, 1983-2019 use 10/20/22/30.
+3. A positive interview number does not mean the person was in that wave;
+   later-born persons inherit the family's 1980 ID. Membership requires a positive
+   relationship code.
+4. Missing codes: 0 = Inap, 999999 = top code, 9998/9999 = missing year;
+   parent pointer 999 = not ascertained.
 
-Ensure Quarto CLI is installed and available on PATH:
-```bash
-quarto --version
-```
+## Sample
 
-### Step-by-Step Reproduction
+Father-child pairs with positive income in 1980 (single-year measure) and at
+least three of the five 1980-84 waves (multi-year measure); the child has
+own-family income in 2015 and is aged 25-55. Main sample: **2,869 pairs**
+(1,667 fathers). 
 
-1. **Build the SQLite Relational Database**:
-   ```bash
-   python3 code/01_build_database.py
-   ```
-   *Reads `data/J366413.csv`, normalizes the data into `individuals` and `annual_income` tables, indexes primary/foreign keys, and outputs `data/psid_intergen.db`.*
+## Headline results
 
-2. **Verify SQL Operations & Queries**:
-   ```bash
-   python3 code/02_sql_queries.py
-   ```
-   *Runs the core tutorial SQL queries (`INNER JOIN`, composite `SELF-JOIN`, `GROUP BY`, and `HAVING COUNT >= 3`), validating 3,755 matched parent-child pairs.*
+| Specification | IGE | Clustered SE | N |
+|---|---|---|---|
+| Single-year parent, single-year child | 0.343 | 0.044 | 2,869 |
+| Multi-year parent, single-year child | 0.536 | 0.036 | 2,869 |
+| Multi-year parent, multi-year child | 0.493 | 0.032 | 2,869 |
 
-3. **Estimate Econometric Models and Produce Figures/Tables**:
-   ```bash
-   python3 code/03_ige_analysis.py
-   ```
-   *Estimates OLS specifications with father-clustered standard errors (Models 1–5), tests life-cycle stratification and household-role sensitivity, and writes publication-ready figures to `results/figures/` and tables to `results/tables/`.*
-
-4. **Compile the Blog Post Publication**:
-   ```bash
-   quarto render BlogPost6.qmd --to html
-   quarto render BlogPost6.qmd --to pdf
-   ```
-
----
-
-## 4. Key Findings Summary
-
-| Specification | Econometric Rationale | Estimated IGE ($\beta$) | Father-Clustered SE | $R^2$ | Sample Size |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **1. Single-Year Snapshot (1979 / 2016)** | Transitory shocks induce classical errors-in-variables | **0.303** | (0.034) | 0.058 | 3,755 |
-| **2. Multi-Year Father (1979–83, Child 2016)** | Averaging father's family income reduces transitory volatility | **0.500** | (0.029) | 0.112 | 3,755 |
-| **3. Both Multi-Year Permanent Income** | Proxy for persistent long-run family economic status | **0.467** | (0.025) | 0.129 | 3,755 |
-| **4. Young Offspring (Age < 35)** | Early-career wage suppression (Haider-Solon bias) | **0.429** | (0.038) | 0.093 | 1,573 |
-| **5. Prime-Age Offspring (Age 35–55)** | Mature career earnings closer to permanent economic status | **0.537** | (0.039) | 0.119 | 2,182 |
-
-### Key Takeaways
-1. **SQL as an Applied Econometric Tool**: Longitudinal family matching is fundamentally a relational database operation. Self-joins on composite 1968 identifiers bridge generational divides with zero manual bookkeeping.
-2. **Evidence Consistent with Attenuation Bias**: Measuring parental income in a single year yields an estimated elasticity of 0.303 compared to 0.500 under multi-year averaging, a magnitude and direction closely aligning with classical errors-in-variables predictions.
-3. **Age-Cohort Differences and Life-Cycle Timing**: Measuring offspring before age 35 yields substantially lower persistence estimates ($\beta = 0.429$) relative to observation in prime working years ($\beta = 0.537$), with a statistically significant difference ($\Delta\beta = 0.108, p = 0.038$). While cross-sectional age comparisons reflect both cohort and age dynamics, this upward progression aligns with theoretical predictions of life-cycle attenuation (Haider & Solon, 2006; Grawe, 2006; Nybom & Stuhler, 2016), as illustrated in our stylized simulation.
+Life-cycle: IGE measured at child age 25-29 is 0.362 versus 0.587 at 35-41
+(difference 0.225, p = 0.008, clustered by father).

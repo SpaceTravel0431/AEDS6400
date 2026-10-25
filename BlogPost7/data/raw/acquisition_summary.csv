@@ -1,0 +1,15 @@
+state,state_name,emp_ok,ur_ok,wage_ok
+NV,Nevada,TRUE,TRUE,TRUE
+FL,Florida,TRUE,TRUE,TRUE
+HI,Hawaii,TRUE,TRUE,TRUE
+CA,California,TRUE,TRUE,TRUE
+NY,New York,TRUE,TRUE,TRUE
+WA,Washington,TRUE,TRUE,TRUE
+TX,Texas,TRUE,TRUE,TRUE
+OH,Ohio,TRUE,TRUE,TRUE
+PA,Pennsylvania,TRUE,TRUE,TRUE
+AZ,Arizona,TRUE,TRUE,TRUE
+GA,Georgia,TRUE,TRUE,TRUE
+CO,Colorado,TRUE,TRUE,TRUE
+NC,North Carolina,TRUE,TRUE,TRUE
+VA,Virginia,TRUE,TRUE,TRUE

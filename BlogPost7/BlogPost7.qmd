@@ -1,0 +1,423 @@
+---
+title: "Who Recovered, Who Fell Behind? An Interactive Look at State Labor Markets After 2020"
+author: "Jingyang Zuo"
+date: "2026-10-24"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    theme:
+      - cosmo
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header:
+      text: |
+        <style>
+        /* All figure and table captions in muted grey */
+        figcaption.quarto-float-caption,
+        figcaption.quarto-float-fig,
+        figcaption.quarto-float-tbl,
+        caption,
+        .caption {
+          color: #6c757d !important;
+          font-size: 0.92rem;
+          line-height: 1.45;
+        }
+
+        /* Table captions strictly centered */
+        .quarto-float-tbl figcaption,
+        .quarto-float-caption-top,
+        table caption {
+          text-align: center !important;
+          margin-bottom: 0.6rem;
+        }
+
+        /* Figure captions explicitly NOT centered (left-aligned) */
+        .quarto-float-fig figcaption,
+        .quarto-float-caption-bottom {
+          text-align: left !important;
+          margin-top: 0.6rem;
+        }
+        </style>
+  pdf:
+    documentclass: article
+    geometry:
+      - top=0.9in
+      - bottom=0.9in
+      - left=1in
+      - right=1in
+    fontsize: 11pt
+    colorlinks: true
+    header-includes:
+      - \usepackage{float}
+      - \usepackage{xcolor}
+      - \usepackage{caption}
+      - \captionsetup[figure]{font={color=gray,small},labelfont={bf,color=gray},justification=raggedright,singlelinecheck=false}
+      - \captionsetup[table]{font={color=gray,small},labelfont={bf,color=gray},justification=centering}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.pos = "H",
+  fig.align = "center",
+  out.width = "100%"
+)
+
+suppressPackageStartupMessages({
+  library(readr)
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(plotly)
+  library(scales)
+  library(knitr)
+  library(ggrepel)
+})
+
+base_dir <- if (dir.exists("data")) "." else if (dir.exists("7/data")) "7" else "."
+proc_dir <- file.path(base_dir, "data", "processed")
+fig_dir  <- file.path(base_dir, "results", "figures")
+tbl_dir  <- file.path(base_dir, "results", "tables")
+
+monthly_df   <- read_csv(file.path(proc_dir, "state_labor_monthly_panel.csv"), show_col_types = FALSE) %>%
+  mutate(date = as.Date(date)) %>%
+  filter(date <= as.Date("2024-12-01"))
+annual_df    <- read_csv(file.path(proc_dir, "state_labor_annual_panel.csv"), show_col_types = FALSE)
+summary_tbl  <- read_csv(file.path(tbl_dir, "table1_state_summary_stats.csv"), show_col_types = FALSE)
+quadrant_tbl <- read_csv(file.path(tbl_dir, "table2_quadrant_distribution_by_year.csv"), show_col_types = FALSE)
+
+highlight_st <- c("NV", "TX", "NY", "FL")
+
+cluster_colors <- c(
+  "Tourism / Leisure"      = "#D95F02",
+  "Tech & Finance"         = "#7570B3",
+  "Energy & Manufacturing" = "#1B9E77",
+  "Sunbelt / High Inflow"  = "#E7298A"
+)
+
+highlight_colors <- c(
+  "NV" = "#D95F02", # Orange (Tourism)
+  "TX" = "#1B9E77", # Green (Energy & Manufacturing)
+  "NY" = "#7570B3", # Purple (Tech & Finance)
+  "FL" = "#E7298A"  # Pink/Magenta (Sunbelt / Inflow)
+)
+```
+
+When the American economy reopened after 2020, national headlines celebrated a swift recovery as unemployment plunged below 4 percent. Yet this aggregate benchmark masked an extraordinarily fractured reality: Texas and Florida surged past pre-pandemic payrolls, while tourism hubs and dense metropolises struggled for years to rebuild their workforces. Did states that recovered jobs faster also experience faster wage growth, or did pay and employment decouple?
+
+To find out, I compiled monthly nonfarm payrolls (seasonally adjusted, including government), unemployment rates, and private-sector hourly earnings (non-seasonally adjusted) from FRED across 14 representative states (2019–2024). Series are indexed to 2019 averages ($2019 = 100$) to eliminate size disparities. Annual averaging mitigates intra-year seasonal volatility between series, though sector coverage differences remain. State trajectories are analyzed across four distinct regional economic clusters.
+
+------------------------------------------------------------------------
+
+The first interactive chart tracks that job recovery across states. In the default view, you can compare the U.S. national average (dashed black line) with four bellwether states: Nevada, Texas, New York, and Florida. Use the dropdown selector in the upper-left corner to isolate any state or display all 14 simultaneously, drag the range slider below to zoom into specific time episodes, and hover over trajectories to examine monthly employment indices, hourly wages, unemployment rates, and year-over-year employment growth.
+
+```{r fig-timeseries, echo=FALSE, warning=FALSE, message=FALSE, fig.width=8.5, fig.height=3.4, out.width="100%", fig.align="center", fig.pos="H"}
+#| fig-cap: "State Employment Recovery Trajectories (2019–2024). In the interactive version, use the dropdown selector to isolate states and the range slider to zoom; in print, the black dashed line represents the U.S. national employment trajectory, while the gray dotted line marks the 2019 baseline."
+
+if (knitr::is_html_output()) {
+  p1 <- plot_ly(height = 560)
+  
+  # National Benchmark
+  p1 <- p1 %>% add_lines(
+    data = monthly_df %>% filter(state == "US"),
+    x = ~date, y = ~emp_index,
+    name = "U.S. National Average",
+    line = list(color = "#000000", width = 3, dash = "dash"),
+    hovertemplate = paste0(
+      "<b>U.S. National Average</b><br>",
+      "Date: %{x|%Y-%m}<br>",
+      "Employment Index: <b>%{y:.1f}</b><br>",
+      "<extra></extra>"
+    )
+  )
+  
+  all_st <- setdiff(unique(monthly_df$state), "US")
+  
+  for (st in all_st) {
+    sub_df <- monthly_df %>% filter(state == st)
+    st_name <- unique(sub_df$state_name)
+    st_clust <- unique(sub_df$cluster)
+    is_hi <- st %in% highlight_st
+    col <- if (st %in% names(highlight_colors)) highlight_colors[st] else cluster_colors[st_clust]
+    if (is.na(col)) col <- "#2b5c8f"
+    
+    p1 <- p1 %>% add_lines(
+      data = sub_df,
+      x = ~date, y = ~emp_index,
+      name = paste0(st, " (", st_name, ")"),
+      line = list(color = col, width = if (is_hi) 2.4 else 1.5),
+      visible = is_hi,
+      hovertemplate = paste0(
+        "<b>", st_name, " (", st, ")</b><br>",
+        "Date: %{x|%Y-%m}<br>",
+        "Employment Index: <b>%{y:.1f}</b> (2019=100)<br>",
+        "Hourly Wage: $%{customdata[0]:.2f}<br>",
+        "Unemployment Rate: %{customdata[1]:.1f}%<br>",
+        "YoY Job Growth: %{customdata[2]:+.1f}%<br>",
+        "<extra></extra>"
+      ),
+      customdata = ~mapply(list, wage, ur, emp_yoy, SIMPLIFY = FALSE)
+    )
+  }
+  
+  vis_default <- c(TRUE, all_st %in% highlight_st)
+  vis_all <- c(TRUE, rep(TRUE, length(all_st)))
+  
+  buttons_view1 <- list(
+    list(
+      method = "update",
+      args = list(list(visible = vis_default)),
+      label = "Contrast Set (NV, TX, NY, FL)"
+    ),
+    list(
+      method = "update",
+      args = list(list(visible = vis_all)),
+      label = "Show All 14 States"
+    )
+  )
+  
+  for (st in all_st) {
+    st_idx <- which(all_st == st)
+    st_name <- unique(monthly_df$state_name[monthly_df$state == st])
+    vis <- c(TRUE, rep(FALSE, length(all_st)))
+    vis[1 + st_idx] <- TRUE
+    buttons_view1 <- append(buttons_view1, list(list(
+      method = "update",
+      args = list(list(visible = vis)),
+      label = paste0("Isolate: ", st, " (", st_name, ")")
+    )))
+  }
+  
+  p1 %>% layout(
+    title = list(
+      text = "<b>State Employment Recovery Trajectories (2019–2024)</b>",
+      x = 0.5, xanchor = "center", y = 0.98,
+      font = list(size = 15, color = "#111111")
+    ),
+    xaxis = list(title = list(text = "Date", standoff = 10), rangeslider = list(visible = TRUE, thickness = 0.08)),
+    yaxis = list(
+      title = "Nonfarm Employment Index (2019 = 100)",
+      range = c(74, 118),
+      autorange = FALSE
+    ),
+    shapes = list(
+      list(
+        type = "line",
+        x0 = min(monthly_df$date), x1 = max(monthly_df$date),
+        y0 = 100, y1 = 100,
+        line = list(color = "#7f7f7f", width = 1.2, dash = "dot")
+      )
+    ),
+    updatemenus = list(list(
+      buttons = buttons_view1,
+      direction = "down",
+      x = 0.0, xanchor = "left",
+      y = 1.16, yanchor = "top",
+      bgcolor = "#F9FAFB"
+    )),
+    annotations = list(list(
+      x = max(monthly_df$date), y = 100,
+      text = "2019 Level (100)", showarrow = FALSE,
+      xanchor = "right", yanchor = "bottom",
+      font = list(size = 10, color = "#7f7f7f")
+    )),
+    margin = list(b = 130, t = 80, l = 60, r = 20),
+    legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.35, yanchor = "top")
+  ) %>% config(displayModeBar = FALSE)
+} else {
+  p1_static <- ggplot(
+    monthly_df %>% filter(state %in% c("US", highlight_st)),
+    aes(x = date, y = emp_index, color = state, linewidth = (state == "US"), linetype = (state == "US"))
+  ) +
+    geom_hline(yintercept = 100, linetype = "dotted", color = "gray50", linewidth = 0.7) +
+    geom_line() +
+    scale_color_manual(
+      values = c("US" = "black", "NV" = "#D95F02", "TX" = "#1B9E77", "NY" = "#7570B3", "FL" = "#E7298A"),
+      labels = c("US" = "U.S. National Average", "NV" = "Nevada (Tourism)", "TX" = "Texas (Energy/Growth)", "NY" = "New York (Finance/Metro)", "FL" = "Florida (Inflow/Tourism)")
+    ) +
+    scale_linewidth_manual(values = c("FALSE" = 1.0, "TRUE" = 1.3), guide = "none") +
+    scale_linetype_manual(values = c("FALSE" = "solid", "TRUE" = "dashed"), guide = "none") +
+    labs(
+      subtitle = "Monthly Nonfarm Payroll Index (2019 Average = 100). Dotted Line = Pre-Pandemic Baseline.",
+      x = "Date",
+      y = "Employment Index (2019 = 100)",
+      color = "Entity",
+      caption = "Source: U.S. Bureau of Labor Statistics / FRED."
+    ) +
+    theme_minimal(base_size = 10) +
+    theme(
+      legend.position = "bottom",
+      plot.title = element_text(face = "bold", color = "#011F5B"),
+      plot.subtitle = element_text(color = "gray30")
+    )
+  print(p1_static)
+}
+```
+
+The divergence between states was stark. In Texas, monthly nonfarm employment returned to its pre-pandemic baseline by September 2021 and never looked back, rising to 8.6 percent above 2019 levels by 2023. Florida followed a nearly identical trajectory, reaching an index of 108.8, consistent with strong domestic net migration and corporate relocations.
+
+Nevada followed the opposite path. When leisure venues closed, Nevada's payroll index plunged to 78.4 in April 2020 (bottoming at 77.9 in May), while unemployment exceeded 30 percent. On a monthly basis, Nevada first crossed its 100 baseline in October 2021, though its annual average only exceeded 100 in 2022. In New York, the 2023 annual recovery stalled at 99.2, which may reflect persistent hybrid work patterns and slower office-district foot traffic. California followed a similarly gradual path, crossing its pre-pandemic monthly headcount in February 2022.
+
+Table 1 summarizes these divergent benchmarks across representative states in 2021 and 2023.
+
+```{r tbl-recovery-summary, echo=FALSE}
+#| tbl-cap: "Comparing Labor Market Benchmarks Across Representative States (2021 vs. 2023)."
+
+summary_tbl %>%
+  filter(state %in% c("TX", "AZ", "CA", "NY", "NV", "HI")) %>%
+  select(
+    `State` = state,
+    `Name` = state_name,
+    `Cluster` = cluster,
+    `Emp '21` = avg_emp_index_2021,
+    `Emp '23` = avg_emp_index_2023,
+    `Wage '21` = avg_wage_index_2021,
+    `Wage '23` = avg_wage_index_2023,
+    `UR '23 (%)` = avg_ur_2023
+  ) %>%
+  mutate(
+    `Emp '21` = sprintf("%.1f", `Emp '21`),
+    `Emp '23` = sprintf("%.1f", `Emp '23`),
+    `Wage '21` = sprintf("%.1f", `Wage '21`),
+    `Wage '23` = sprintf("%.1f", `Wage '23`),
+    `UR '23 (%)` = sprintf("%.1f%%", `UR '23 (%)`)
+  ) %>%
+  kable(align = c("l", "l", "l", "r", "r", "r", "r", "r"))
+```
+
+While job trajectories parted ways dramatically, did earnings follow suit? Did the states trailing in payroll recovery also experience depressed wage growth, or did a completely different economic dynamic unfold on the pay front?
+
+------------------------------------------------------------------------
+
+To answer this, Figure 2 plots each state on a two-dimensional recovery plane. The horizontal axis tracks employment recovery, while the vertical axis tracks nominal average hourly earnings (both indexed to $2019 = 100$). The red dashed lines intersecting at $(100, 100)$ partition the space into four economic quadrants: Dual Recovery (top-right: jobs and wages both above 100), Wage-Led Recovery (top-left: wages above 100, jobs below 100), Dual Lagging (bottom-left: both below 100), and Employment-Led (bottom-right: jobs above 100, wages below 100). Drag the year slider from 2020 to 2023 to watch states migrate across this plane.
+
+```{r fig-quadrant, echo=FALSE, warning=FALSE, message=FALSE, fig.width=8.5, fig.height=3.5, out.width="100%", fig.align="center", fig.pos="H"}
+#| fig-cap: "The Employment–Wage Recovery Plane (2020–2023). Multi-panel annual facets track state migration across four economic quadrants relative to 2019 pre-pandemic levels (100) in print; the interactive version provides animated annual tracking with detailed hover tooltips."
+
+if (knitr::is_html_output()) {
+  annual_plot_df <- annual_df %>%
+    mutate(
+      hover_label = paste0(
+        "<b>", state, " — ", state_name, "</b><br>",
+        "Year: <b>", year, "</b><br>",
+        "Employment: <b>", sprintf("%.1f", avg_emp_index), "</b> (2019=100)<br>",
+        "Hourly Wage: <b>", sprintf("%.1f", avg_wage_index), "</b> (2019=100)<br>",
+        "Unemployment: ", sprintf("%.1f%%", avg_ur), "<br>",
+        "Status: <i>", quadrant_100, "</i>"
+      )
+    )
+  
+  p2 <- plot_ly(
+    data = annual_plot_df,
+    x = ~avg_emp_index,
+    y = ~avg_wage_index,
+    color = ~cluster,
+    colors = cluster_colors,
+    frame = ~year,
+    type = "scatter",
+    mode = "markers+text",
+    text = ~state,
+    textposition = "top right",
+    textfont = list(family = "Arial, sans-serif", size = 11, color = "#222222"),
+    hovertext = ~hover_label,
+    hoverinfo = "text",
+    marker = list(size = 13, opacity = 0.85, line = list(width = 1.2, color = "#333333")),
+    height = 620
+  ) %>%
+    layout(
+      title = list(text = "<b>The Employment–Wage Recovery Plane (2020–2023)</b>", x = 0.5, xanchor = "center", y = 0.98, font = list(size = 15, color = "#111111")),
+      xaxis = list(title = list(text = "Employment Recovery Index (2019 = 100)", standoff = 10), range = c(82, 116), dtick = 5, zeroline = FALSE),
+      yaxis = list(title = "Hourly Wage Index (2019 = 100)", range = c(93, 128), dtick = 5, zeroline = FALSE),
+      shapes = list(
+        list(type = "line", x0 = 100, x1 = 100, y0 = 93, y1 = 128, line = list(color = "#990000", width = 1.5, dash = "dash")),
+        list(type = "line", x0 = 82, x1 = 116, y0 = 100, y1 = 100, line = list(color = "#990000", width = 1.5, dash = "dash"))
+      ),
+      annotations = list(
+        list(x = 91, y = 126.5, text = "<b>Top-Left: Wage-Led Recovery</b><br><i>(Wage > 100, Emp < 100)</i>", showarrow = FALSE, font = list(size = 10, color = "#7570B3"), xanchor = "center", yanchor = "top", align = "center"),
+        list(x = 108, y = 126.5, text = "<b>Top-Right: Dual Recovery</b><br><i>(Wage > 100, Emp > 100)</i>", showarrow = FALSE, font = list(size = 10, color = "#1B9E77"), xanchor = "center", yanchor = "top", align = "center"),
+        list(x = 108, y = 97.5, text = "<b>Bottom-Right: Employment-Led</b><br><i>(Wage <= 100, Emp > 100)</i>", showarrow = FALSE, font = list(size = 10, color = "#D95F02"), xanchor = "center", yanchor = "top", align = "center"),
+        list(x = 91, y = 97.5, text = "<b>Bottom-Left: Dual Lagging</b><br><i>(Wage <= 100, Emp <= 100)</i>", showarrow = FALSE, font = list(size = 10, color = "#E7298A"), xanchor = "center", yanchor = "top", align = "center")
+      ),
+      margin = list(b = 165, t = 75, l = 60, r = 20),
+      legend = list(orientation = "h", x = 0.5, xanchor = "center", y = -0.42, yanchor = "top")
+    ) %>%
+    config(displayModeBar = FALSE)
+  
+  p2
+} else {
+  p2_static <- ggplot(annual_df, aes(x = avg_emp_index, y = avg_wage_index, color = cluster)) +
+    geom_vline(xintercept = 100, linetype = "dashed", color = "#990000", linewidth = 0.5) +
+    geom_hline(yintercept = 100, linetype = "dashed", color = "#990000", linewidth = 0.5) +
+    geom_point(size = 2.2, alpha = 0.85) +
+    geom_text_repel(aes(label = state), size = 2.1, max.overlaps = 35, fontface = "bold", box.padding = 0.28, point.padding = 0.15, min.segment.length = 0.1, force = 2.5) +
+    scale_color_manual(values = cluster_colors) +
+    facet_wrap(~ year, ncol = 2) +
+    labs(
+      subtitle = "Annual Average Indices (2019 = 100). Dashed Red Lines = Pre-Pandemic Baseline (100).",
+      x = "Employment Recovery Index (2019 = 100)",
+      y = "Average Hourly Wage Index (2019 = 100)",
+      color = "Industry Cluster",
+      caption = "Source: U.S. Bureau of Labor Statistics / FRED."
+    ) +
+    theme_minimal(base_size = 9) +
+    theme(
+      legend.position = "bottom",
+      legend.margin = margin(t = -2, b = 0),
+      panel.spacing = unit(0.7, "lines"),
+      plot.title = element_text(face = "bold", color = "#011F5B"),
+      plot.subtitle = element_text(color = "gray30", size = 8.5),
+      axis.title = element_text(size = 8.5),
+      axis.text = element_text(size = 7.5),
+      strip.text = element_text(face = "bold", size = 9, color = "#011F5B")
+    )
+  print(p2_static)
+}
+```
+
+Examining trajectories relative to 2019 baselines reveals that employment and wage index levels were sharply decoupled early in the recovery. In 2020, all 14 states exhibited employment levels below their 2019 baselines while nominal average hourly earnings rose. One plausible explanation suggested by economic theory is the workforce composition effect: disproportionate job losses among lower-wage workers can mechanically increase average hourly earnings among remaining staff, even without equivalent pay raises for individual workers. However, because our aggregate state-level data do not isolate this mechanism from other wage influences, it represents a theoretical interpretation rather than a directly estimated empirical result.
+
+By 2021, the patterns of employment and wage recovery had become increasingly heterogeneous across states. In Hawaii, employment remained down by 10.9 percent (89.1), yet average hourly earnings surged to 113.0—the sharpest wage increase among all 14 states. California followed a similar pattern (jobs at 96.1, wages at 111.2), potentially consistent with rehiring frictions in sectors recovering from pandemic-related disruptions. Importantly, on an annual-average basis, Arizona (100.9) and North Carolina (100.3) were the only states in the dual-expansion quadrant in 2021. Texas (99.3) and Florida (99.5) continued to record average payrolls below 2019 levels despite rising earnings, before advancing into dual expansion in 2022.
+
+During 2022 and 2023, high inflation lifted nominal wages across all states, and the cross-sectional correlation between employment and wage indices shifted from strongly negative in 2020 (-0.786) and 2021 (-0.486) to modestly positive by 2022 (+0.093) and 2023 (+0.241). By 2023, Sunbelt economies reached the dual-expansion quadrant (Texas at 108.6 jobs and 120.3 wages; Florida at 108.8 jobs and 121.7 wages). In contrast, New York (99.2 jobs, 114.3 wages) and Hawaii (96.0 jobs, 121.7 wages) remained in the wage-led quadrant, trailing pre-pandemic payrolls.
+
+Table 2 highlights this systemic transition across quadrants over time.
+
+```{r tbl-quadrant-summary, echo=FALSE}
+#| tbl-cap: "State Distribution Across the Recovery Quadrants Over Time (2020–2023)."
+
+quadrant_tbl %>%
+  rename(`Economic Quadrant` = quadrant_100) %>%
+  kable(align = c("l", "c", "c", "c", "c"))
+```
+
+------------------------------------------------------------------------
+
+These trajectories address our core question: state-level employment and wage recovery followed divergent paths, starting with a stark negative association before gradually realigning as macroeconomic expansion broadened.
+
+This dynamic illustrates the value of dynamic visual exploration. A single static cross-sectional snapshot of 2023 data risks conveying an impression of uniform expansion, glossing over the acute crisis of 2020 and 2021 when states with deep employment deficits saw the sharpest initial wage spikes. While multi-panel facet charts trace these annual movements in print, interactive visualization allows readers to isolate specific regional peers, inspect detailed monthly values on demand, and animate continuous trajectories across time without visual clutter.
+
+Several potential channels are consistent with this geographic divergence. First, the widespread adoption of remote work untethered certain white-collar occupations, coinciding with accelerated household migration toward the Sunbelt that expanded both labor supply and local consumer demand in Florida and Texas. Second, contact-intensive leisure sectors experienced persistent labor supply frictions, where hospitality employers in Hawaii and Nevada faced acute recruitment challenges that may have contributed to upward wage pressure. However, because aggregate state-level series cannot directly track individual household migration or firm-level vacancies, these mechanisms remain plausible hypotheses rather than verified causal conclusions.
+
+The post-2020 recovery was not a single national tide, but an uneven patchwork of regional economies navigating starkly different structural realities. Economists and regional analysts must look beyond top-line national aggregates to evaluate labor market health across divergent local economies.
+
+::: callout-tip
+## Three Lessons from the State Recovery
+
+1. **National Averages Mislead Regional Context**: A uniform 3.6 percent national unemployment rate in 2023 masked persistent regional divergence in employment recovery speeds.
+2. **Wage Increases Do Not Always Equal Expansion**: Rising average wages alongside depressed employment may reflect workforce composition effects, inflation, and labor-market frictions rather than uniformly stronger economic conditions.
+3. **Interactive Tools Reveal Dynamic Recovery Patterns**: Multidimensional state-space representations and interactive animation allow readers to trace complex economic transitions across recovery phases that single snapshots cannot capture.
+:::

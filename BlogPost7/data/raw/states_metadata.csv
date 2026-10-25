@@ -1,0 +1,15 @@
+state,state_name,fips,cluster
+NV,Nevada,32,Tourism / Leisure
+FL,Florida,12,Tourism / Leisure
+HI,Hawaii,15,Tourism / Leisure
+CA,California,06,Tech & Finance
+NY,New York,36,Tech & Finance
+WA,Washington,53,Tech & Finance
+TX,Texas,48,Energy & Manufacturing
+OH,Ohio,39,Energy & Manufacturing
+PA,Pennsylvania,42,Energy & Manufacturing
+AZ,Arizona,04,Sunbelt / High Inflow
+GA,Georgia,13,Sunbelt / High Inflow
+CO,Colorado,08,Sunbelt / High Inflow
+NC,North Carolina,37,Sunbelt / High Inflow
+VA,Virginia,51,Sunbelt / High Inflow

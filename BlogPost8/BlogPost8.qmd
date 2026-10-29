@@ -1,0 +1,176 @@
+---
+title: "Demystifying Statistical Inference: A Simulation-Based Guide to Bootstrap Confidence Intervals and Hypothesis Testing"
+author: "Jingyang Zuo"
+date: "2026-10-29"
+jupyter: python3
+format:
+  html:
+    toc: false
+    theme:
+      - cosmo
+    fig-align: center
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header:
+      text: |
+        <style>
+        /* Muted gray styling for all figure and table captions */
+        figcaption.quarto-float-caption,
+        figcaption.quarto-float-fig,
+        figcaption.quarto-float-tbl,
+        caption,
+        .caption {
+          color: #6c757d !important;
+          font-size: 0.92rem;
+          line-height: 1.45;
+        }
+        /* Table captions centered */
+        .quarto-float-tbl figcaption,
+        .quarto-float-caption-top,
+        table caption {
+          text-align: center !important;
+          margin-bottom: 0.6rem;
+        }
+        /* Figure captions left-aligned */
+        .quarto-float-fig figcaption,
+        .quarto-float-caption-bottom {
+          text-align: left !important;
+          margin-top: 0.6rem;
+        }
+        /* Table headers in Penn navy */
+        thead {
+          background-color: #011F5B;
+          color: white;
+        }
+        </style>
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    colorlinks: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+#| label: setup
+#| include: false
+
+import os
+import numpy as np
+import pandas as pd
+from IPython.display import HTML, display
+
+# Directory management
+base_dir = "." if os.path.exists("data") else "8"
+raw_dir = os.path.join(base_dir, "data", "raw")
+proc_dir = os.path.join(base_dir, "data", "processed")
+fig_dir = os.path.join(base_dir, "results", "figures")
+tbl_dir = os.path.join(base_dir, "results", "tables")
+
+df_sample = pd.read_csv(os.path.join(raw_dir, "observed_salaries.csv"))
+df_boot = pd.read_csv(os.path.join(proc_dir, "single_sample_bootstrap_means.csv"))
+df_caterpillar = pd.read_csv(os.path.join(proc_dir, "caterpillar_sample100.csv"))
+df_null = pd.read_csv(os.path.join(proc_dir, "null_distribution_10000.csv"))
+df_summary = pd.read_csv(os.path.join(proc_dir, "simulation_parameters_summary.csv")).iloc[0]
+
+mu_true = float(df_summary["mu_true"])
+sigma_true = float(df_summary["sigma_true"])
+sample_mean = float(df_summary["sample_mean"])
+sample_sd = float(df_summary["sample_sd"])
+ci_lower = float(df_summary["boot_ci_lower"])
+ci_upper = float(df_summary["boot_ci_upper"])
+coverage_rate = float(df_summary["empirical_coverage"]) * 100.0
+mu_null = float(df_summary["mu_null"])
+crit_lower = float(df_summary["crit_lower"])
+crit_upper = float(df_summary["crit_upper"])
+p_value = float(df_summary["empirical_p_value"])
+```
+
+Statistical inference is often taught through rigid formulas: plug estimates into $\bar{Y} \pm 1.96 \times \text{SE}$, look up a $p$-value, and recite textbook rules. Yet formulas obscure sampling variation, fostering two myths: that a 95% confidence interval has a 95% chance of containing the parameter, and that a $p$-value measures the probability that the null is true. Simulation cuts through this confusion by creating a known economic environment, letting us observe inference directly under repeated sampling.
+
+Consider simulated university graduate starting salaries (in thousands of dollars). Real-world compensation is characteristically right-skewed. We model this population as a lognormal distribution with a true mean of $\mu_0 = \$50.0\text{k}$ ($\$50,000$) and a standard deviation of $\sigma = \$15.0\text{k}$. An empirical researcher observing $n = 100$ graduates does not see this smooth theoretical density; they obtain a discrete sample with random sampling fluctuations (@fig-pop-sample). In our draw, the sample mean is $\bar{Y} = \$50.86\text{k}$ with a sample standard deviation of $s = \$16.75\text{k}$.
+
+![Theoretical Population Density vs. Single Empirical Sample ($n = 100$). The left panel illustrates the true right-skewed lognormal salary distribution with true mean \$50.0k. The right panel shows the empirical sample drawn from this population, yielding an observed sample mean of \$50.86k.](results/figures/fig1_population_vs_sample.png){#fig-pop-sample width="95%"}
+
+Without the true population distribution, how do we gauge estimation uncertainty? Bradley Efron’s 1979 breakthrough, the **bootstrap**, provides an elegant nonparametric solution: treat the observed sample as an empirical population proxy, $\hat{F}_n$. Assuming independent and identically distributed (i.i.d.) observations, the bootstrap simulates sampling variation by repeatedly drawing samples of size $n = 100$ **with replacement** from the data. Resampling with replacement allows observations to appear multiple times or not at all, avoiding rigid parametric distribution assumptions.
+
+Repeating this process $B = 2,000$ times yields resampled means $\bar{Y}^*_1, \dots, \bar{Y}^*_B$ whose dispersion mirrors the sampling distribution of $\bar{Y}$ (@fig-bootstrap-dist). Critically, this distribution is centered at our empirical estimate ($\bar{Y} = \$50.86\text{k}$) rather than the unknown truth, and its dispersion reflects the standard error ($\text{SE} \approx s/\sqrt{n} = \$1.68\text{k}$), shrinking at $1/\sqrt{n}$ as sample size expands.
+
+![Nonparametric Bootstrap Distribution of the Sample Mean ($B = 2,000$ Replications). The central 95% percentile interval spans from \$47.68k to \$54.23k (steel blue), with the outer 2.5% tails shaded in coral. The true population mean (\$50.0k, green dotted line) falls comfortably inside the interval.](results/figures/fig2_bootstrap_distribution.png){#fig-bootstrap-dist width="90%"}
+
+From this simulated distribution, we construct the **95% Percentile Bootstrap Confidence Interval** by identifying the 2.5th and 97.5th percentiles:
+$$[\hat{q}_{0.025}^*, \hat{q}_{0.975}^*] = [\$47.68\text{k}, \$54.23\text{k}]$$
+
+This yields a **total confidence interval width of $\$6.55\text{k}$** (with an average half-width of approximately $\$3.28\text{k}$) that captures the true parameter $\mu_0 = \$50.0\text{k}$. Because the percentile bootstrap reflects sample skewness, distances from the sample mean to the lower and upper bounds are slightly asymmetric ($\$3.18\text{k}$ and $\$3.37\text{k}$, respectively). Crucially, this does not imply that the true mean has a 95% chance of falling within these bounds. The parameter $\mu_0 = \$50.0\text{k}$ is an unchanging state of nature; the interval bounds are random, shifting with each newly drawn dataset.
+
+What, then, does "95% confidence" mean in practice? In frequentist econometrics, confidence is a **property of the procedure over hypothetical repetitions**: *if an econometrician were to draw 1,000 independent samples from the same reality and construct a bootstrap interval for each, roughly 950 would capture $\mu_0$.*
+
+We test this property via a nested Monte Carlo simulation across $M = 1,000$ independent samples from our lognormal population. In each universe, we draw $n = 100$ observations, run an internal bootstrap of $B = 1,000$ resamples, and audit whether the 95% interval contains $\mu_0 = \$50.0\text{k}$. Exactly 945 intervals bracket the true mean, yielding an empirical coverage rate of **94.50%** (@tbl-summary). With $M = 1,000$, the Monte Carlo standard error is $\text{SE}_{\text{MC}} = \sqrt{0.95(0.05)/1000} \approx 0.69\%$. The observed 94.50% falls well within one standard error of the 95% nominal target, consistent with the procedure's nominal 95% coverage target.
+
+```{python}
+#| echo: false
+#| tbl-cap: "Summary of Theoretical Benchmarks and Simulation-Based Findings"
+#| label: tbl-summary
+import pandas as pd
+from IPython.display import Markdown
+
+df = pd.read_csv("results/tables/table2_inference_summary.csv")
+md = df.to_markdown(index=False)
+md = md.replace("[$", r"[\$").replace(", $", r", \$").replace("= $", r"= \$")
+Markdown(md)
+```
+
+To make this coverage behavior visible and customizable, the interactive caterpillar plot below (@fig-caterpillar) displays 100 simulation realizations. Readers can use the dropdown selector to vary the **confidence level (90%, 95%, 99%)** and **sample size ($n = 30, 100, 300$)**. In this 100-sample slice, the baseline 95% interval misses the true parameter 11 times (bold red) rather than the expected 5. Switching to 90% produces 12 misses with narrower bands, while 99% widens bounds until only 3 intervals miss $\mu_0$. Expanding sample size from $n = 30$ to $n = 300$ contracts interval widths at $1/\sqrt{n}$. Hover over any interval to inspect realized bounds.
+
+::: {.content-visible when-format="html"}
+::: {#fig-caterpillar}
+```{=html}
+<iframe src="results/figures/view_caterpillar_interactive.html" width="100%" height="560px" style="border:none;"></iframe>
+```
+
+Interactive Multi-View Confidence Interval Coverage. Use the dropdown menu in the upper-left corner to vary the nominal confidence level (90%, 95%, 99%) or sample size ($n = 30, 100, 300$). Hover over intervals to inspect realizations. Intervals covering the true mean ($50.0k, dashed navy line) are steel blue, while intervals missing the parameter are highlighted in bold red.
+:::
+:::
+
+::: {.content-visible when-format="pdf"}
+![Confidence Interval Coverage across 100 Independent Samples ($n = 100$, 95% nominal level). Intervals covering the true mean ($\mu_0 = \$50.0\text{k}$, dashed navy line) are steel blue, while intervals missing the parameter are highlighted in bold red.](results/figures/fig3_caterpillar_static.png){#fig-caterpillar width="95%"}
+:::
+
+The 11 misses among 100 intervals illustrate finite-sample volatility: 100 experiments exhibit noticeable dispersion, whereas aggregating across the full $M = 1,000$ simulation universes stabilizes at 94.50%, aligning with the nominal coverage target under the Law of Large Numbers.
+
+Hypothesis testing shifts the analytical question from estimation to compatibility: *is our observed data compatible with a specific theoretical or policy benchmark?* Suppose a state education agency claims that average entry-level graduate salaries stand at **$\mu_0 = \$48.0\text{k}$**, and we test this claim against our empirical observation of $\bar{Y}_{\text{obs}} = \$50.86\text{k}$:
+$$H_0: \mu = 48.0 \quad \text{versus} \quad H_1: \mu \neq 48.0$$
+
+A classical hypothesis test adopts a presumption of innocence: we assume $H_0$ is strictly true. The operational question becomes: *if average salaries were truly $48.0k, how unusual would it be to observe a sample mean of $50.86k or further away?*
+
+Rather than relying on theoretical $t$-tables, we simulate the null world directly. We draw $B_{\text{null}} = 10,000$ independent samples of size $n = 100$ from a lognormal population calibrated to a null mean of $\$48.0\text{k}$ while preserving the log-scale dispersion ($\sigma_{\log} = 0.2936$), yielding the empirical **null sampling distribution** shown in @fig-null-dist.
+
+![Simulated Sampling Distribution of the Test Statistic under the Null Hypothesis ($H_0: \mu = \$48.0\text{k}$). Shaded coral tails mark the 5% two-sided rejection region (cutoffs at \$45.18k and \$50.82k). The solid vertical line marks our observed sample statistic (\$50.86k), yielding an empirical $p$-value of 0.0478.](results/figures/fig4_null_hypothesis_distribution.png){#fig-null-dist width="95%"}
+
+This simulation makes two core concepts intuitive:
+
+First, setting an error budget $\alpha = 0.05$ defines the **two-sided rejection region**. Measuring extremeness by absolute deviation from the null mean ($|\bar{Y}^* - 48.0|$), the 95th percentile cutoff is $c_{0.95} = \$2.82\text{k}$. This establishes symmetric critical boundaries at $\$48.0 \pm 2.82\text{k}$, spanning values below **$\$45.18\text{k}$** and above **$\$50.82\text{k}$** (shaded coral tails). Any sample mean exceeding these thresholds represents an outcome so improbable under $H_0$ that we reject the null hypothesis.
+
+Second, our observed sample statistic $\bar{Y}_{\text{obs}} = \$50.86\text{k}$ lands strictly inside the upper rejection region ($\$50.86\text{k} > \$50.82\text{k}$). The corresponding **empirical $p$-value** is the fraction of null simulations whose deviation from $\$48.0\text{k}$ equals or exceeds $\$2.86\text{k}$:
+$$p = \frac{\sum_{b=1}^{10,000} \mathbf{1}\{|\bar{Y}^*_b - 48.0| \ge 2.86\} + 1}{10,000 + 1} = 0.0478$$
+
+Because $p = 0.0478 < 0.05$, the observed statistic is sufficiently incompatible with the $\$48.0\text{k}$ benchmark, leading us to reject the agency’s claim at the 5% significance level. (An equal-tailed percentile test yields cutoffs of $[\$45.27\text{k}, \$50.89\text{k}]$ with $p \approx 0.0544$, nicely illustrating how mild skewness differentiates rank-based percentiles from distance-based deviations).
+
+Crucially, rejecting $H_0$ in this single realization does not imply high statistical power. Power is the long-run probability of rejecting a false null. Across our $M = 1,000$ simulated universes where the true mean is $\$50.0\text{k}$, empirical power at $n = 100$ is only **30.3%**. We detected the discrepancy here, but a sample of $n = 100$ catches this $\$2.0\text{k}$ shift only three times in ten.
+
+This clarifies the defining logic: the $p$-value does not measure the probability that the claim is true ($P(H_0 \mid \text{Data})$). Rather, it measures the probability of observing data this extreme *if* the null hypothesis were true ($P(\text{Extremity} \mid H_0)$)—gauging empirical tension between data and the null benchmark.
+
+What, then, are the defining takeaways for empirical researchers navigating frequentist inference?
+
+- **The bootstrap generates empirical variability from data without parametric forms.** While free from rigid distribution assumptions, it relies on representative, independent, and identically distributed (i.i.d.) observations. Its dispersion reflects the standard error shrinking at $1/\sqrt{n}$, providing a transparent measure of uncertainty.
+- **Confidence belongs to the procedure, not a single interval.** A 95% confidence interval reflects a nominal coverage target across repeated experiments. Finite subsets of 100 intervals show noticeable sampling variation, but larger simulation ensembles stabilize at the nominal level under the Law of Large Numbers.
+- **Hypothesis testing evaluates data compatibility, not truth probability or power.** A $p$-value quantifies how surprising the evidence is under the null baseline. Rejecting a null in one sample demonstrates statistical significance for that dataset, but reliable detection requires assessing statistical power across repeated experiments.
+
+All simulation routines, raw data, and interactive visualization scripts for this post are fully reproducible and available in the project repository.

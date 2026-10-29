@@ -1,0 +1,2 @@
+mu_true,sigma_true,n_sample,sample_mean,sample_sd,sample_se,boot_ci_lower,boot_ci_upper,M_sim,empirical_coverage,empirical_coverage_90,empirical_coverage_99,mu_null,crit_lower,crit_upper,c_95_dist,empirical_p_value,empirical_power
+50.0,15.0,100,50.856523784230866,16.750742473628485,1.6750742473628484,47.67824817024016,54.22951895171005,1000,0.945,0.901,0.985,48.0,45.17874923876492,50.82125076123508,2.821250761235078,0.047795220477952205,0.303

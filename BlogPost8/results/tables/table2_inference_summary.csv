@@ -1,0 +1,7 @@
+Procedure / Concept,Theoretical / Nominal Benchmark,Simulation-Based Finding,Statistical Interpretation
+Single-Sample Bootstrap Percentile CI,Nominal 95% Confidence,"[$47.68k, $54.23k] (Captures mu=50)",Accounts for population skewness without normality assumption
+Monte Carlo Empirical Coverage Rate (95% CI),Nominal 95.00%,"94.50% (M=1,000 universes)",Consistent with nominal 95% coverage target over repeated draws
+Monte Carlo Empirical Coverage Rate (90% CI),Nominal 90.00%,"90.10% (M=1,000 universes)",Tighter bounds trade lower coverage for narrower estimation
+Monte Carlo Empirical Coverage Rate (99% CI),Nominal 99.00%,"98.50% (M=1,000 universes)",Wider bounds capture parameter across nearly all universes
+Null Hypothesis Test (H0: mu = 48.0k),alpha = 0.05 Level of Significance,"Observed = $50.86k, p-value = 0.0478",Rejects H0: observed statistic falls in the upper rejection region
+Critical Values for Two-Sided Test (alpha = 0.05),Central 95% Under H0 (Distance-Based),"[$45.18k, $50.82k]",Boundary cutoffs defining the 5% rejection region

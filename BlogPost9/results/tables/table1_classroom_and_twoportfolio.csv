@@ -1,0 +1,6 @@
+Experiment Scope,Sample / Holdings,Mean / Terminal Value ($),Return (%),Cross-Team SD ($),Notes
+Illustrative Intuition-Based Portfolio,10 Stocks (Equally Weighted),103541.68,3.54,,2026-09-01 to 2026-10-30
+Our Class 1 Portfolio 2 (Model-Based),10 Stocks (Signal-Weighted),99943.88,-0.06,,2026-09-01 to 2026-10-30
+S&P 500 Benchmark (SPY),Market ETF,99450.83,-0.55,,2026-09-01 to 2026-10-30
+Class Experiment: Portfolio 1 (Intuition),N = 45 Teams,101178.61,1.18,5386.4,"Median $100,928; 60.0% positive"
+Class Experiment: Portfolio 2 (Indicator-Guided),N = 45 Teams,103087.5,3.09,7968.6,"Diff = +$1,909 (t = 1.68, p = 0.0999)"

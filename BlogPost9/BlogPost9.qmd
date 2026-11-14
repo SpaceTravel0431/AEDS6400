@@ -1,0 +1,165 @@
+---
+title: "Predicting Stock Returns with Gradient Boosting: Classroom Evidence, Model Regularization, and Out-of-Sample Reality"
+author: "Jingyang Zuo"
+date: "2026-11-13"
+jupyter: python3
+format:
+  html:
+    toc: false
+    theme:
+      - cosmo
+    fig-align: center
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header:
+      text: |
+        <style>
+        figcaption.quarto-float-caption,
+        figcaption.quarto-float-fig,
+        figcaption.quarto-float-tbl,
+        caption,
+        .caption {
+          color: #6c757d !important;
+          font-size: 0.92rem;
+          line-height: 1.45;
+        }
+        .quarto-float-tbl figcaption,
+        .quarto-float-caption-top,
+        table caption {
+          text-align: center !important;
+          margin-bottom: 0.6rem;
+        }
+        .quarto-float-fig figcaption,
+        .quarto-float-caption-bottom {
+          text-align: left !important;
+          margin-top: 0.6rem;
+        }
+        thead {
+          background-color: #011F5B;
+          color: white;
+        }
+        </style>
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=0.8in
+    fontsize: 11pt
+    colorlinks: true
+    include-in-header:
+      text: |
+        \usepackage{etoolbox}
+        \AtBeginEnvironment{longtable}{\scriptsize\setlength{\tabcolsep}{3pt}}
+        \raggedbottom
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+#| label: setup
+#| include: false
+
+import os
+import pandas as pd
+from IPython.display import Markdown
+
+base_dir = "." if os.path.exists("data") else "9"
+tbl_dir = os.path.join(base_dir, "results", "tables")
+
+tbl1 = pd.read_csv(os.path.join(tbl_dir, "table1_classroom_and_twoportfolio.csv"))
+tbl2 = pd.read_csv(os.path.join(tbl_dir, "table2_validation_hyperparameters.csv"))
+tbl3 = pd.read_csv(os.path.join(tbl_dir, "table3_statistical_performance.csv"))
+tbl4 = pd.read_csv(os.path.join(tbl_dir, "table4_economic_performance.csv"))
+```
+
+Tree-based machine learning excels on many tabular economic datasets, yet equity return forecasting faces fierce **arbitrage competition**: public patterns are rapidly priced away, leaving minimal signal-to-noise ratios. Bridging our Class 1 stock-prediction experiment (`code/UPenn_XGBoostStockPrediction_adjusted.R`) with Class 21's Python **gradient boosting** framework, we examine our two-portfolio simulation and $N = 45$ classroom teams, test systematic regularization and weighting refinements, and evaluate strictly leak-free out-of-sample performance (`2024-01-02` to `2026-10-16`) across a unified 105-stock universe.
+
+In the two-month classroom simulation (`2026-09-01` to `2026-10-30`, before the `2026-11-01` cutoff), teams compared two \$100,000 portfolios:
+
+- **Illustrative Intuition-Based Portfolio:** Ten equally weighted equities (`AAPL, MSFT, NVDA, GOOG, AMZN, META, TSLA, JPM, WMT, LLY`), serving as an illustrative subjective benchmark rather than a documented historical classroom submission.
+- **Portfolio 2 (Model-Based):** Ten equities selected for `2026-09-01` using information available through the close of August 31, 2026 via `UPenn_XGBoostStockPrediction_adjusted.R` (in `code/`; 6 causal momentum, volatility, 5-day reversal, and market-excess return signals; `tree_depth=5`, `learn_rate=0.05`, 300 trees; weighted in proportion to positive predicted returns: `NOC, IBM, AVGO, EL, ISRG, HON, TSLA, NOW, GOOG, CAT`).
+
+The **Illustrative Intuition-Based Portfolio** rose to **\$103,541.68 (+3.54%)**, beating `SPY` (**\$99,450.83, -0.55%**) on gains in `LLY` (+22.2%) and `WMT` (+16.6%), whereas **Portfolio 2** ended flat at **\$99,943.88 (-0.06%)**, still outperforming `SPY` as gains in `ISRG` (+17.0%), `TSLA` (+12.3%), `IBM` (+11.4%), and `EL` (+9.2%) balanced pullbacks in `NOW` (-26.4%), `CAT` (-19.9%), `GOOG` (-16.2%), and `AVGO` (-11.6%) (@fig-classroom, Panel B).
+
+![Classroom Experiment ($N = 45$ Teams) and Two-Portfolio Simulation.](results/figures/fig1_classroom_experiment.png){#fig-classroom width="92%"}
+
+Across **$N = 45$ student teams** (`Full_Results.xlsx`; @tbl-classroom; @fig-classroom, Panel A), **Portfolio 2 (Indicator-Guided)** averaged **\$103,087.50 (+3.09%)** vs. **\$101,178.61 (+1.18%)** for **Portfolio 1 (Intuition)**, outperforming in 66.7% of teams. However, that **+\$1,908.89** gap came with **48% higher cross-team dispersion** (\$7,968.60 vs. \$5,386.40) and lacks statistical significance (paired $t = 1.68$, $p = 0.0999$; Wilcoxon $p = 0.0928$; 95% bootstrap CI $[-\$340, +\$4,109]$). Four forces explain why stock prediction is hard: extreme daily return noise, non-stationary market regimes, rapid arbitrage of public signals, and high-beta sector concentration.
+
+```{=latex}
+\newpage
+```
+
+```{python}
+#| echo: false
+#| tbl-cap: "Two-Portfolio Simulation (Sept–Oct 2026) and N = 45 Classroom Experiment"
+#| label: tbl-classroom
+
+md1 = tbl1.fillna("—").to_markdown(index=False).replace("$", r"\$")
+Markdown(md1)
+```
+
+In Class 21 **gradient boosting**, rather than averaging independent deep trees (Random Forests), boosting initializes $F_0(x) = \bar{y}$ and fits shallow trees $h_m(x)$ sequentially to pseudo-residuals under squared-error loss:
+$$r_i^{(m)} = y_i - F_{m-1}(x_i), \qquad F_m(x) = F_{m-1}(x) + \eta \, h_m(x)$$
+with learning rate $\eta \in (0, 1]$ limiting variance. Our from-scratch `fit_gradient_boosting` implementation matches `sklearn.ensemble.GradientBoostingRegressor` to machine precision (max prediction diff $1.39 \times 10^{-17}$).
+
+Using Yahoo Finance v8 API prices (`01_acquire_stock_data_api.py`; **105 large-cap stocks** matching our Class 1 R universe with `MMC` updated to `MRSH`, plus `SPY`, `2022-01-03` to `2026-10-30`), our Class 21 Python **Improved GBR** builds on **`Class 1 Adjusted (R Design)`**—a Class 1-inspired `sklearn` baseline approximating the corrected classroom XGBoost specification under a unified Python engine (the native R `xgboost` backtest is reported separately in the repository)—with four concrete enhancements: (1) **11 winsorized ($\pm 3.5\sigma$) cross-sectional z-scored features** replacing raw unnormalized levels and adding `60D Market Beta`, `3M Volatility`, and Sharpe ratios; (2) an unweighted **20-day market-excess target** ($R_{i,t\to t+20} - R_{\text{SPY},t\to t+20}$) enabling direct RMSE benchmarking; (3) **quarterly expanding-window retraining** with strict **`label_end_date` ($t+20$) anti-leakage splits** and **`2023 H2` validation tuning** (`2023-07-03` to `2023-11-30`), where deep trees overfit rapidly (`max_depth=5, lr=0.15` RMSE jumps from `0.06299` to `0.07397`) while regularized `max_depth=2, lr=0.03` attains **`0.06231`** RMSE and top validation Rank IC (**`0.1410`**) at **`n_estimators = 50`** (@fig-tuning, Panel A; @tbl-tuning); and (4) **inverse-volatility weighting** among top-10 picks rather than positive-prediction concentration. Mean OOS importance (@fig-tuning, Panel B) concentrates in `3M Volatility (z)` (**24.5%**), `60D Market Beta (z)` (**19.1%**), and `3M Momentum (z)` (**15.9%**).
+
+```{=latex}
+\newpage
+```
+
+![Validation Curves (`2023 H2`, `label_end_date < 2024-01-01`) and OOS Feature Importances.](results/figures/fig2_hyperparameter_and_importance.png){#fig-tuning width="84%"}
+
+```{python}
+#| echo: false
+#| tbl-cap: "Purged 2023 H2 Validation Tuning (Strict Cross-Split Leakage Prevention)"
+#| label: tbl-tuning
+
+md2 = tbl2.to_markdown(index=False).replace("$", r"\$")
+Markdown(md2)
+```
+
+Across **35 non-overlapping 20-trading-day periods** (rebalances `2024-01-02` to `2026-09-18`, realized through **`2026-10-16`**), **point-prediction fit** diverges from **cross-sectional ranking**. RMSE and MSE comparisons use the common 20-day market-excess target (@tbl-stat), while the Class 1-inspired baseline retains its original 20D raw-return target and is compared through ranking and investment performance; on that common target, the **`Zero-Excess Forecast (Naive 0)`** attains the lowest mean period OOS RMSE (**`0.08057`**), marginally ahead of **`Improved GBR`** (**`0.08078`**), **`Random Forest`** (`0.08102`), and **`Single Tree`** (`0.08141`). Conversely, cross-sectional ranking turns positive from `-0.0081` (`Class 1 Adjusted R Design`, $t = -0.38$, 44.0% hit rate) to **`+0.0212`** (`Improved GBR`, $t = 0.48$, 50.6% stock hit rate vs. `SPY`), amid sharp period-to-period swings (@fig-capm, Panel A).
+
+```{python}
+#| echo: false
+#| tbl-cap: "Out-of-Sample Statistical Performance (35 Realized Periods, 2024-01 to 2026-10-16)"
+#| label: tbl-stat
+
+md3 = tbl3.to_markdown(index=False).replace("$", r"\$")
+Markdown(md3)
+```
+
+```{=latex}
+\newpage
+```
+
+Applying uniform **10 bps transaction costs** with drift-adjusted turnover and exact **`252/20 = 12.6` periods/year** scaling ($R_f = 4\%$; @tbl-econ; @fig-wealth), \$100,000 in **`Improved GBR`** reached **\$220,134 net** (\$223,334 gross; **32.85% net CAGR**, **0.98 net Sharpe**, **+3.01% net alpha**), outperforming the Class 1-inspired Python baseline (**`Class 1 Adjusted (R Design)`**: **\$176,602 net**, 22.72% net CAGR, `0.91` net Sharpe, `75.8%` turnover) while cutting rebalance turnover by 43% (`43.0%` vs. `75.8%`). **`Random Forest`** reached **\$222,961 net** (`0.93` net Sharpe, `Beta 1.83`). Nevertheless, **none of the ML strategies beat passive `SPY` (`1.12` Sharpe) or `Equal-Weight 1/N` (`1.21` Sharpe)** on risk-adjusted returns (@fig-capm, Panel B). Separately, the corrected classroom R `xgboost` script achieved an **+88.39%** cumulative gross return across those same 35 out-of-sample periods (vs. **+66.77%** for `SPY`; `class1_r_oos_backtest.csv`), whereas Table 4 evaluates all ML strategies under a uniform Python `sklearn` implementation and 10 bps net-cost pipeline.
+
+```{python}
+#| echo: false
+#| tbl-cap: "OOS Economic Performance (Uniform Net 10 bps, 12.6 Periods/Yr, Rf = 4%)"
+#| label: tbl-econ
+
+md4 = tbl4.to_markdown(index=False).replace("$", r"\$")
+Markdown(md4)
+```
+
+![Out-of-Sample Net Wealth (\$100,000 Start) and Drawdowns (`2024-01-02` to `2026-10-16`).](results/figures/fig3_cumulative_returns_and_drawdown.png){#fig-wealth width="80%"}
+
+```{=latex}
+\newpage
+```
+
+![Cross-Sectional Spearman Rank IC and CAPM Net Excess Return Exposure.](results/figures/fig4_capm_and_rank_ic.png){#fig-capm width="84%"}
+
+Four takeaways follow:
+
+1. **Classroom Dispersion Shows Signal Fragility:** Across 45 teams (`+3.09%` vs. `+1.18%`, $p = 0.0999$), indicator-guided picks beat intuition modestly with 48% higher dispersion; in the two-month simulation (`-0.06%` vs. `+3.54%`), our Class 1 XGBoost portfolio barely beat `SPY` (`-0.55%`) amid late-October software and industrial swings (`NOW` -26.4%, `CAT` -19.9%).
+2. **Validation Pruning Beats Naive Complexity:** Shallow regularized trees (`depth=2, lr=0.03, n=50`) hold validation error flat (`0.06231`) while deep aggressive trees (`depth=5, lr=0.15`) overfit noise rapidly (`0.07397`).
+3. **Improved GBR Outperforms the Class 1-Inspired Python Baseline:** Relative to `Class 1 Adjusted (R Design)` (which approximates the corrected classroom XGBoost specification in Python `sklearn`, while the actual R `xgboost` backtest is reported separately in the repository), Class 21 Python `Improved GBR` lifts Rank IC (`+0.0212` vs. `-0.0081`), cuts rebalance turnover (`43.0%` vs. `75.8%`), raises Net Sharpe (`0.98` vs. `0.91`), and boosts net wealth (`$220.1k` vs. `$176.6k`).
+4. **Zero-Return & Passive Benchmarks Remain Hard to Beat:** `Improved GBR` mean period OOS RMSE (`0.08078`) trails a naive zero-excess forecast (`0.08057`), and passive `SPY` (`1.12` Sharpe) and `1/N` (`1.21` Sharpe) outperform all price-feature ML portfolios on risk-adjusted return.

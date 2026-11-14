@@ -1,0 +1,6 @@
+Model,Target Type,Mean Period RMSE,Mean Period MSE,Mean Rank IC,IC t-stat,Stock Hit Rate vs SPY (%),Periods > SPY (%)
+Zero-Excess Forecast (Naive 0),20D Market-Excess,0.08057,0.007090,—,—,—,—
+Class 1 Adjusted (R Design),20D Raw Return,— (Raw Target),—,-0.0081,-0.38,44.0,45.7
+"Single Tree (Depth 3, Expanding)",20D Market-Excess,0.08141,0.007181,+0.0260,0.63,52.0,48.6
+"Random Forest (200 Trees, Expanding)",20D Market-Excess,0.08102,0.007112,+0.0239,0.56,49.7,45.7
+"Improved GBR (Tuned, Expanding)",20D Market-Excess,0.08078,0.007095,+0.0212,0.48,50.6,48.6

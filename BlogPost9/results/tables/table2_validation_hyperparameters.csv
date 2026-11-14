@@ -1,0 +1,6 @@
+Configuration,Max Depth,Learning Rate,Best N Trees,Val RMSE at Best N,Val RMSE at 300 Trees,Val Rank IC at Best N,Selected
+"Depth 1 (Stumps), lr=0.03",1,0.03,75,0.0623,0.06288,0.1235,No
+"Depth 2, lr=0.03",2,0.03,50,0.06231,0.06328,0.141,Yes
+"Depth 3, lr=0.05",3,0.05,10,0.06237,0.06527,0.1117,No
+"Depth 5, lr=0.05 (Original Depth)",5,0.05,10,0.06244,0.06783,0.1094,No
+"Depth 5, lr=0.15 (Aggressive)",5,0.15,10,0.06299,0.07397,0.1228,No

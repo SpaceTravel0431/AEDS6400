@@ -40,9 +40,9 @@ rf_per_period <- (1 + rf_annual_assumed)^(1 / periods_per_year) - 1
 
 # ---- Project paths / reproducible input -------------------------------------
 resolve_project_root <- function() {
-  if (dir.exists("data/raw")) return(normalizePath("."))
-  if (dir.exists("../data/raw")) return(normalizePath(".."))
-  stop("Run from project root (data/raw/) or its code/ folder.")
+  if (dir.exists("data") || file.exists("BlogPost9.qmd")) return(".")
+  if (dir.exists("../data") || file.exists("../BlogPost9.qmd")) return("..")
+  stop("Run from project root or its code/ folder.")
 }
 project_root <- resolve_project_root()
 raw_dir <- file.path(project_root, "data", "raw")

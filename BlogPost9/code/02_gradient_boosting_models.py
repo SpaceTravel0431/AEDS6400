@@ -389,7 +389,7 @@ def compute_drift_adjusted_turnover(
 # ---------------------------------------------------------------------------
 def main():
     t0 = time.time()
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base_dir = os.path.relpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     raw_dir = os.path.join(base_dir, "data", "raw")
     proc_dir = os.path.join(base_dir, "data", "processed")
     tbl_dir = os.path.join(base_dir, "results", "tables")

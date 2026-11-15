@@ -361,7 +361,7 @@ def main():
     parser.add_argument("--refresh-api", action="store_true", help="Force re-download from Yahoo Finance API.")
     args = parser.parse_args()
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base_dir = os.path.relpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     raw_dir = os.path.join(base_dir, "data", "raw")
     proc_dir = os.path.join(base_dir, "data", "processed")
     tbl_dir = os.path.join(base_dir, "results", "tables")

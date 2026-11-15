@@ -6,8 +6,16 @@ Generates publication-quality static PNG figures for Blog Post 9
 using a consistent Penn Navy (#011F5B) / Penn Red (#990000) visual identity.
 """
 
+import atexit
 import os
-os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib_cache")
+import shutil
+
+_SCRIPT_BASE = os.path.relpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_MPL_CACHE_DIR = os.path.join(_SCRIPT_BASE, ".mplconfig")
+os.makedirs(_MPL_CACHE_DIR, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", _MPL_CACHE_DIR)
+atexit.register(lambda: shutil.rmtree(_MPL_CACHE_DIR, ignore_errors=True))
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -372,7 +380,7 @@ def build_fig4_capm_and_ic(proc_dir: str, fig_dir: str) -> None:
 
 
 def main():
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base_dir = _SCRIPT_BASE
     raw_dir = os.path.join(base_dir, "data", "raw")
     proc_dir = os.path.join(base_dir, "data", "processed")
     fig_dir = os.path.join(base_dir, "results", "figures")

@@ -1,0 +1,5 @@
+Model,Tuning Grid (Train Only),Selected Hyperparameters,CV Log-RMSE,Train OOF Duan,CV Tuning & Fit Time (s)
+Core Hedonic OLS,None (7 core vars + Township),OLS (Closed-Form),0.5242,1.1313,0.2
+Ridge Regression,"alpha in {0.3, ..., 1000} (8)",alpha=10.0,0.4137,1.0827,13.5
+Random Forest,depth x leaf x max_feat (18),"depth=14, leaf=5, feat=0.33",0.4140,1.0831,356.0
+HistGradientBoosting,lr x leaves x iter x leaf x l2 (30),"lr=0.03, leaves=31, iter=300, min_leaf=20, l2=10.0",0.4135,1.0839,291.5

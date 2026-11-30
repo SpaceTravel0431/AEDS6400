@@ -1,0 +1,4 @@
+Ablation Specification,Best Alpha,CV Log-RMSE,Test Log-RMSE,Test Log-R2,MdAPE (%),Dollar MAE,Step Drop Share
+A. Ridge + Core (7 Num + Township),1,0.5242,0.5297,0.6048,29.93%,"$145,267",Baseline
+B. Ridge + Rich Structural + Township,10,0.5099,0.5146,0.6270,29.13%,"$142,373",14.9% (Structural)
+C. Ridge + Rich Structural & Spatial (Full),10,0.4137,0.4287,0.7411,22.47%,"$100,473",85.1% (Spatial)

@@ -1,0 +1,5 @@
+Model,Unseen N,Unseen Log-RMSE,Unseen Log-R2,Unseen MdAPE (%),Unseen Dollar MAE,Unseen COD (%),Unseen PRD,Unseen PRB
+Core Hedonic OLS,"8,904",0.5261,0.6341,30.05%,"$146,583",50.60%,1.304,-0.313
+Ridge Regression,"8,904",0.4052,0.7829,20.81%,"$96,711",35.21%,1.181,-0.190
+Random Forest,"8,904",0.4007,0.7877,20.13%,"$94,437",34.95%,1.190,-0.201
+HistGradientBoosting,"8,904",0.4007,0.7878,20.13%,"$93,459",34.61%,1.173,-0.177

@@ -1,0 +1,101 @@
+model,region,house_age,pdp_log_price,delta_log_vs_5yr,pct_change_vs_5yr
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),5.0,13.882204212375616,0.0,0.0
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),10.0,13.84747042193797,-0.03473379043764524,-3.4137496129092004
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),15.0,13.81460745780418,-0.06759675457143466,-6.536271418892781
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),20.0,13.798935223264577,-0.08326898911103875,-7.989638392372589
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),25.0,13.798935223264577,-0.08326898911103875,-7.989638392372589
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),30.0,13.797890602750451,-0.08431360962516443,-8.085704118769954
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),35.0,13.796572796176148,-0.08563141619946713,-8.20674960736687
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),40.0,13.794032345556817,-0.08817186681879896,-8.439649866114662
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),45.0,13.794032345556817,-0.08817186681879896,-8.439649866114662
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),50.0,13.794032345556817,-0.08817186681879896,-8.439649866114662
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),55.0,13.79383647878082,-0.08836773359479544,-8.45758174051795
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),60.0,13.792797165953536,-0.08940704642207997,-8.552673526439625
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),65.0,13.791454343134744,-0.09074986924087192,-8.675388672357043
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),70.0,13.790683011307213,-0.091521201068403,-8.745803091778448
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),75.0,13.790194062662009,-0.09201014971360699,-8.790410801397607
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),80.0,13.789376353850663,-0.09282785852495223,-8.864963200933374
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),85.0,13.790098161811095,-0.09210605056452081,-8.79915745920059
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),90.0,13.791253758526322,-0.09095045384929357,-8.69370514669663
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),95.0,13.791979418483777,-0.09022479389183857,-8.627423778699217
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),100.0,13.788739048008757,-0.09346516436685803,-8.923025588573086
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),105.0,13.78855515283878,-0.09364905953683511,-8.93977266436311
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),110.0,13.787679347812839,-0.09452486456277676,-9.019488756154715
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),115.0,13.78538801752372,-0.09681619485189508,-9.227716506908024
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),120.0,13.785438157481657,-0.0967660548939584,-9.223165074328499
+HistGradientBoosting,North Side / Lakefront (<=4 km to Lake),125.0,13.78496574382264,-0.09723846855297502,-9.266039163119732
+HistGradientBoosting,Inland South / West (>6 km to Lake),5.0,12.37516822678709,0.0,0.0
+HistGradientBoosting,Inland South / West (>6 km to Lake),10.0,12.339989557200674,-0.03517866958641669,-3.456709265129132
+HistGradientBoosting,Inland South / West (>6 km to Lake),15.0,12.310481093931136,-0.06468713285595484,-6.263931313394622
+HistGradientBoosting,Inland South / West (>6 km to Lake),20.0,12.29635847194354,-0.0788097548435509,-7.57842647118715
+HistGradientBoosting,Inland South / West (>6 km to Lake),25.0,12.29635847194354,-0.0788097548435509,-7.57842647118715
+HistGradientBoosting,Inland South / West (>6 km to Lake),30.0,12.273912062102344,-0.10125616468474696,-9.629849317887073
+HistGradientBoosting,Inland South / West (>6 km to Lake),35.0,12.235052640171197,-0.1401155866158934,-13.07422449704182
+HistGradientBoosting,Inland South / West (>6 km to Lake),40.0,12.222341802993345,-0.152826423793746,-14.172131435910618
+HistGradientBoosting,Inland South / West (>6 km to Lake),45.0,12.213903839643077,-0.1612643871440138,-14.893296982197535
+HistGradientBoosting,Inland South / West (>6 km to Lake),50.0,12.179504408856234,-0.19566381793085696,-17.771137309144557
+HistGradientBoosting,Inland South / West (>6 km to Lake),55.0,12.17732158006128,-0.19784664672581087,-17.950433081223917
+HistGradientBoosting,Inland South / West (>6 km to Lake),60.0,12.174362459101072,-0.20080576768601865,-18.192868799256622
+HistGradientBoosting,Inland South / West (>6 km to Lake),65.0,12.168634126231456,-0.20653410055563448,-18.660147635758218
+HistGradientBoosting,Inland South / West (>6 km to Lake),70.0,12.16037718558036,-0.21479104120673043,-19.329000828706235
+HistGradientBoosting,Inland South / West (>6 km to Lake),75.0,12.157907657849767,-0.21726056893732348,-19.527974311826203
+HistGradientBoosting,Inland South / West (>6 km to Lake),80.0,12.156045590505844,-0.21912263628124684,-19.677679219393784
+HistGradientBoosting,Inland South / West (>6 km to Lake),85.0,12.157272330816504,-0.217895895970587,-19.579084127724357
+HistGradientBoosting,Inland South / West (>6 km to Lake),90.0,12.157936781914339,-0.21723144487275192,-19.525630605224887
+HistGradientBoosting,Inland South / West (>6 km to Lake),95.0,12.156139833302278,-0.2190283934848125,-19.670109062556552
+HistGradientBoosting,Inland South / West (>6 km to Lake),100.0,12.129926067161527,-0.24524215962556362,-21.74849782484921
+HistGradientBoosting,Inland South / West (>6 km to Lake),105.0,12.102209660012132,-0.27295856677495856,-23.88756771890208
+HistGradientBoosting,Inland South / West (>6 km to Lake),110.0,12.085338955882904,-0.2898292709041872,-25.16086711531399
+HistGradientBoosting,Inland South / West (>6 km to Lake),115.0,12.046741652878461,-0.3284265739086294,-27.99442028324284
+HistGradientBoosting,Inland South / West (>6 km to Lake),120.0,12.04890137887104,-0.32626684791605065,-27.838739908154718
+HistGradientBoosting,Inland South / West (>6 km to Lake),125.0,12.033072575135153,-0.3420956516519382,-28.97197380205856
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),5.0,13.932441958523198,0.0,0.0
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),10.0,13.922269890259544,-0.010172068263653244,-1.0120507751052
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),15.0,13.91209782199589,-0.020344136527308265,-2.0138590824966607
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),20.0,13.901925753732238,-0.030516204790959733,-3.005528581147754
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),25.0,13.891753685468583,-0.040688273054614754,-3.9871618809516063
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),30.0,13.881581617204931,-0.05086034131826622,-4.958860553335764
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),35.0,13.87140954894128,-0.06103240958191769,-5.9207251417743745
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),40.0,13.861237480677625,-0.07120447784557271,-6.872855172190562
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),45.0,13.85106541241397,-0.08137654610922773,-7.815349163253915
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),50.0,13.840893344150318,-0.0915486143728792,-8.748304636575066
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),55.0,13.830721275886665,-0.10172068263653244,-9.671818126797238
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),60.0,13.820549207623014,-0.11189275090018391,-10.585985191583259
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),65.0,13.810377139359359,-0.12206481916383893,-11.49090042150468
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),70.0,13.800205071095707,-0.1322368874274904,-12.38665744982731
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),75.0,13.790033002832054,-0.14240895569114365,-13.273348962201915
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),80.0,13.7798609345684,-0.1525810239547969,-14.151066706252724
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),85.0,13.769688866304746,-0.1627530922184519,-15.019901501071786
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),90.0,13.759516798041094,-0.17292516048210338,-15.879943246615202
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),95.0,13.749344729777443,-0.18309722874575485,-16.73128093300662
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),100.0,13.739172661513788,-0.19326929700940987,-17.574002649744447
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),105.0,13.729000593250136,-0.20344136527306134,-18.408195594815744
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),110.0,13.718828524986483,-0.21361343353671458,-19.23394608372073
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),115.0,13.70865645672283,-0.22378550180036783,-20.051339558402315
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),120.0,13.698484388459175,-0.23395757006402285,-20.860460596087872
+Ridge Regression,North Side / Lakefront (<=4 km to Lake),125.0,13.688312320195523,-0.24412963832767431,-21.661392918039713
+Ridge Regression,Inland South / West (>6 km to Lake),5.0,12.295279308172757,0.0,0.0
+Ridge Regression,Inland South / West (>6 km to Lake),10.0,12.285107239909104,-0.010172068263653244,-1.0120507751052
+Ridge Regression,Inland South / West (>6 km to Lake),15.0,12.274935171645451,-0.02034413652730649,-2.013859082496483
+Ridge Regression,Inland South / West (>6 km to Lake),20.0,12.264763103381796,-0.03051620479096151,-3.0055285811479204
+Ridge Regression,Inland South / West (>6 km to Lake),25.0,12.254591035118144,-0.04068827305461298,-3.9871618809514398
+Ridge Regression,Inland South / West (>6 km to Lake),30.0,12.244418966854491,-0.05086034131826622,-4.958860553335764
+Ridge Regression,Inland South / West (>6 km to Lake),35.0,12.234246898590838,-0.06103240958191947,-5.9207251417745415
+Ridge Regression,Inland South / West (>6 km to Lake),40.0,12.224074830327185,-0.07120447784557271,-6.872855172190562
+Ridge Regression,Inland South / West (>6 km to Lake),45.0,12.213902762063531,-0.08137654610922596,-7.815349163253749
+Ridge Regression,Inland South / West (>6 km to Lake),50.0,12.20373069379988,-0.09154861437287742,-8.7483046365749
+Ridge Regression,Inland South / West (>6 km to Lake),55.0,12.193558625536225,-0.10172068263653244,-9.671818126797238
+Ridge Regression,Inland South / West (>6 km to Lake),60.0,12.183386557272573,-0.11189275090018391,-10.585985191583259
+Ridge Regression,Inland South / West (>6 km to Lake),65.0,12.17321448900892,-0.12206481916383716,-11.490900421504524
+Ridge Regression,Inland South / West (>6 km to Lake),70.0,12.163042420745267,-0.1322368874274904,-12.38665744982731
+Ridge Regression,Inland South / West (>6 km to Lake),75.0,12.152870352481614,-0.14240895569114365,-13.273348962201915
+Ridge Regression,Inland South / West (>6 km to Lake),80.0,12.14269828421796,-0.1525810239547969,-14.151066706252724
+Ridge Regression,Inland South / West (>6 km to Lake),85.0,12.132526215954309,-0.16275309221844836,-15.019901501071487
+Ridge Regression,Inland South / West (>6 km to Lake),90.0,12.122354147690654,-0.17292516048210338,-15.879943246615202
+Ridge Regression,Inland South / West (>6 km to Lake),95.0,12.112182079427003,-0.18309722874575485,-16.73128093300662
+Ridge Regression,Inland South / West (>6 km to Lake),100.0,12.102010011163348,-0.19326929700940987,-17.574002649744447
+Ridge Regression,Inland South / West (>6 km to Lake),105.0,12.091837942899696,-0.20344136527306134,-18.408195594815744
+Ridge Regression,Inland South / West (>6 km to Lake),110.0,12.081665874636041,-0.21361343353671636,-19.233946083720877
+Ridge Regression,Inland South / West (>6 km to Lake),115.0,12.07149380637239,-0.22378550180036783,-20.051339558402315
+Ridge Regression,Inland South / West (>6 km to Lake),120.0,12.061321738108735,-0.23395757006402285,-20.860460596087872
+Ridge Regression,Inland South / West (>6 km to Lake),125.0,12.051149669845083,-0.24412963832767431,-21.661392918039713

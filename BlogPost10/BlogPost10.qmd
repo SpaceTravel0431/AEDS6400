@@ -1,0 +1,179 @@
+---
+title: "Can Machine Learning Value Homes More Fairly? Predicting Chicago House Prices Beyond Linear Models"
+author: "Jingyang Zuo"
+date: "2026-11-25"
+jupyter: python3
+format:
+  html:
+    toc: false
+    theme:
+      - cosmo
+    fig-align: center
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    embed-resources: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header:
+      text: |
+        <style>
+        figcaption.quarto-float-caption,
+        figcaption.quarto-float-fig,
+        figcaption.quarto-float-tbl,
+        caption,
+        .caption {
+          color: #6c757d !important;
+          font-size: 0.92rem;
+          line-height: 1.45;
+        }
+        .quarto-float-tbl figcaption,
+        .quarto-float-caption-top,
+        table caption {
+          text-align: center !important;
+          margin-bottom: 0.6rem;
+        }
+        .quarto-float-fig figcaption,
+        .quarto-float-caption-bottom {
+          text-align: left !important;
+          margin-top: 0.6rem;
+        }
+        thead {
+          background-color: #011F5B;
+          color: white;
+        }
+        </style>
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=0.8in
+    fontsize: 11pt
+    colorlinks: true
+    include-in-header:
+      text: |
+        \usepackage{etoolbox}
+        \AtBeginEnvironment{longtable}{\scriptsize\setlength{\tabcolsep}{3pt}}
+        \raggedbottom
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+#| label: setup
+#| include: false
+
+import os
+import pandas as pd
+from IPython.display import Markdown
+
+base_dir = "." if os.path.exists("data") else "10"
+tbl_dir = os.path.join(base_dir, "results", "tables")
+proc_dir = os.path.join(base_dir, "data", "processed")
+
+tbl1 = pd.read_csv(os.path.join(tbl_dir, "table1_sample_summary.csv"), dtype=str)
+tbl2 = pd.read_csv(os.path.join(tbl_dir, "table2_cv_tuning.csv"), dtype=str)
+tbl3 = pd.read_csv(os.path.join(tbl_dir, "table3_oos_performance_and_equity.csv"), dtype=str)
+tbl4 = pd.read_csv(os.path.join(tbl_dir, "table4_ablation_ridge.csv"), dtype=str)
+tbl5 = pd.read_csv(os.path.join(tbl_dir, "table5_unseen_pins_2025.csv"), dtype=str)
+
+boot_raw = pd.read_csv(os.path.join(proc_dir, "bootstrap_hgb_vs_ridge_2025.csv"))
+boot_fmt_specs = {
+    "test_log_rmse": ("Test Log-RMSE", lambda x: f"{x:.4f}", lambda d: f"{d:+.4f}"),
+    "dollar_mae": ("Dollar MAE", lambda x: f"${x:,.0f}", lambda d: f"-${abs(d):,.0f}" if d < 0 else f"+${d:,.0f}"),
+    "mdape_pct": ("MdAPE (%)", lambda x: f"{x:.2f}%", lambda d: f"{d:+.2f} pp"),
+    "cod_pct": ("COD (%)", lambda x: f"{x:.2f}%", lambda d: f"{d:+.2f} pp"),
+    "prd": ("PRD", lambda x: f"{x:.3f}", lambda d: f"{d:+.4f}"),
+    "prb": ("PRB", lambda x: f"{x:+.3f}", lambda d: f"{d:+.4f}"),
+}
+boot_rows = []
+for _, r in boot_raw.iterrows():
+    lbl, f_val, f_diff = boot_fmt_specs[r["metric"]]
+    boot_rows.append({
+        "Metric": lbl,
+        "HistGBR": f_val(r["hgb_value"]),
+        "Ridge": f_val(r["ridge_value"]),
+        "Diff (HistGBR - Ridge)": f_diff(r["diff_hgb_minus_ridge"]),
+        "95% Paired Bootstrap CI": f"[{f_diff(r['ci95_low'])}, {f_diff(r['ci95_high'])}]",
+    })
+tbl6 = pd.DataFrame(boot_rows)
+```
+
+Automated home valuation underpins both mortgage lending and local property taxation. In Cook County, Illinois, legacy linear appraisals drew scrutiny for **[vertical regressivity](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3800536)**—overvaluing lower-priced homes on Chicago's South and West Sides while undervaluing higher-priced lakefront properties—prompting the Cook County Assessor's Office (CCAO) to adopt [tree-based machine learning](https://github.com/ccao-data/model-res-avm). Using 2023–2025 City of Chicago single-family home sales, we test how much out-of-sample accuracy tree ensembles add over linear benchmarks, separate granular spatial features from nonlinearity, and evaluate horizontal uniformity and vertical valuation equity.
+
+We query [Cook County Open Data](https://datacatalog.cookcountyil.gov/) (`code/01_fetch_and_clean.py`) and join three tables strictly by 14-digit Parcel Index Number (PIN) and **sale year** (`validate="many_to_one"`), preventing cross-year merge leakage: `Assessor - Parcel Sales` (`wvhk-k5uv`, arm's-length transfers), `Improvement Characteristics` (`x54s-btds`, single-card sale-year attributes), and `Parcel Universe` (`nj4t-kc8j`, same-year spatial, school, walkability, flood, and noise fields). Of 31,218 Chicago sales across eight townships, 30,777 (98.6%) match all three tables; pre-modeling bounds (\$25,000–\$5,000,000 price, 300–15,000 sq ft, valid coordinates) yield **30,614 transactions** spanning all twelve months yearly (@tbl-sample). Excluding assessor value and tax columns against target leakage, we predict $\log(\text{SalePrice})$ from 20 physical/spatial predictors—including Loop Haversine distance, approximate Lake Michigan distance (nearest of 12 shoreline points), building-to-lot ratio, and cyclical month—plus 16 categorical features.
+
+```{python}
+#| echo: false
+#| tbl-cap: "Clean City of Chicago Single-Family Home Sales Sample (2023–2025)"
+#| label: tbl-sample
+
+Markdown(tbl1.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+To test temporal generalization under relatively stable ~6%–7% [30-year mortgage rates](https://fred.stlouisfed.org/series/MORTGAGE30US) without seasonal mismatch, we train on **20,475 sales from 2023–2024** and hold out **10,139 sales from full-year 2025** (+6.8% median shift; @fig-spatial). All preprocessing stays strictly inside scikit-learn `Pipeline` objects fit only on training folds, using township-level median imputation for core and structural specifications and community-area imputation for full-feature models.
+
+![Spatial Price Gradient and Out-of-Time Train/Test Log Sale-Price Distributions (2023–2025).](results/figures/fig1_chicago_spatial_and_distribution.png){#fig-spatial width="94%"}
+
+Inside the 2023–2024 training data (`code/02_train_and_eval.py`), we compare a simple **Core Hedonic OLS** benchmark (seven structural/seasonal variables plus township) against three ML models tuned strictly via 5-fold cross-validation (`KFold`, seed 6400): **Ridge Regression** (linear regression with coefficient shrinkage), **Random Forest** (an ensemble of randomized decision trees), and **HistGradientBoosting** (sequential trees iteratively correcting prior errors) (@tbl-tuning). Cross-validation rejected deeper or longer boosting runs, curbing overfitting to transaction noise. Each pipeline applies a training-only out-of-fold [Duan smearing factor](https://doi.org/10.1080/01621459.1983.10478017) $\hat{\phi} = \text{mean}(\exp(y_{\text{train}} - \hat{y}_{\text{train, OOF}}))$ to mitigate retransformation bias in dollar forecasts $\hat{P} = \hat{\phi}\exp(\hat{y})$, noting that a global multiplier cannot guarantee conditional unbiasedness across price tiers under heteroscedasticity.
+
+```{python}
+#| echo: false
+#| tbl-cap: "5-Fold Cross-Validation Tuning Summary (Strictly Inside 2023–2024 Training Data)"
+#| label: tbl-tuning
+
+Markdown(tbl2.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+Single-pass 2025 evaluation (@tbl-oos, @fig-oos) yields two lessons. First, sequential **Ridge ablation** (@tbl-ablation) shows adding 18 structural predictors to Core Ridge at the township level lowers 2025 Log-RMSE from 0.5297 to 0.5146 (**14.9%** of the Core-to-Full drop), whereas adding granular spatial features lowers it to **0.4287** (**85.1%**). Conditional on this ordering and community-median imputation, spatial granularity drives far more error reduction than algorithmic nonlinearity.
+
+```{python}
+#| echo: false
+#| tbl-cap: "2025 Out-of-Sample Predictive Accuracy and IAAO Valuation Uniformity/Equity (N = 10,139)"
+#| label: tbl-oos
+
+Markdown(tbl3.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+```{python}
+#| echo: false
+#| tbl-cap: "Same-Model Ridge Ablation on 2025 Test Set (Core vs. Structural vs. Spatial)"
+#| label: tbl-ablation
+
+Markdown(tbl4.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+Second, linear and tree models split across criteria. On 2025 Log-RMSE, the HistGradientBoosting–Ridge difference (+0.0009; @tbl-boot) is not statistically significant. Yet **HistGradientBoosting outperforms Ridge** (1,000-draw paired bootstrap 95% CIs excluding zero; not tested against Random Forest) on `Dollar MAE`, `MdAPE` (median absolute percentage prediction error), `COD` (valuation-ratio dispersion around the median measuring horizontal uniformity), and `PRD`/`PRB` (vertical equity metrics testing whether lower-priced homes are systematically overvalued vs. higher-priced ones). These intervals condition on fitted models and assume independent sales, potentially understating spatial-dependence and repeat-trade uncertainty. Because 1,235 of the 10,139 test sales also traded in 2023–2024, @tbl-unseen isolates **8,904 transactions across 8,476 previously unseen parcels**, lowering Log-RMSE across all four models and putting HistGradientBoosting ahead of Ridge on every metric.
+
+```{python}
+#| echo: false
+#| tbl-cap: "Paired Bootstrap 95% Confidence Intervals: HistGradientBoosting minus Ridge (2025, 1,000 Draws)"
+#| label: tbl-boot
+
+Markdown(tbl6.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+```{python}
+#| echo: false
+#| tbl-cap: "2025 Subgroup Evaluation on Strictly Unseen Parcels (8,904 Transactions / 8,476 Unique PINs)"
+#| label: tbl-unseen
+
+Markdown(tbl5.to_markdown(index=False, disable_numparse=True).replace("$", r"\$"))
+```
+
+![2025 Out-of-Sample Calibration and Vertical Equity Across Sale-Price Deciles.](results/figures/fig2_oos_accuracy_and_equity.png){#fig-oos width="94%"}
+
+Across 2025 price deciles (@fig-oos, Panel B; shaded band marks an illustrative ±5% reference around 1.00 rather than a formal IAAO rule), HistGradientBoosting reduces bottom-decile (D1, median \$72,000) overprediction from 2.55x to 1.90x and lifts top-decile (D10, median \$1.36 million) calibration from 0.768 to 0.914. Still, **every model misses [2013 residential benchmarks from the International Association of Assessing Officers (IAAO)](https://www.iaao.org/wp-content/uploads/Standard_on_Ratio_Studies.pdf)** (horizontal COD $\le 15\%$; vertical PRD 0.98–1.03, PRB [-0.05, +0.05]). Limited condition data in tax records—where 98.7% of 2025 sales and 98.4% under \$100,000 (39.5% non-warranty `"Other"` deeds) carry `"Average"` repair ratings—may partly explain remaining errors alongside transaction noise and omitted attributes.
+
+To inspect learned patterns (`code/03_interpret_and_plot.py`), we compute **raw-feature (pre-encoding) permutation importance** on 2025 data and stratified Partial Dependence Plots (PDP) across Chicago submarkets (@fig-interp). HistGradientBoosting reacts most strongly when `Assessor Neighborhood` (+0.2928 $\Delta$Log-RMSE), `Community Area` (+0.0452), or `Log Building SqFt` (+0.0430) are permuted, whereas Ridge distributes sensitivity across `Latitude` (+0.1521), `Community Area` (+0.0572), and `Township` (+0.0431); because spatial predictors correlate strongly and substitute for one another, these scores are neither independent nor causal. Crucially, stratified `house_age` PDPs (holding regional covariates fixed) reveal divergent predicted relative price discounts implied by the log-scale PDP from age 5 to 125: Ridge enforces a uniform -21.7% discount, while HistGradientBoosting predicts a **flat -9.3% discount** on the North Side/Lakefront (`lat >= 41.88`, `dist_lake_km <= 4`, $n=995$) versus a **steeper -29.0% discount** in Inland South/West Chicago (`lat < 41.88`, `dist_lake_km > 6`, randomly sampled $n=1,000$)—consistent with vintage retention rather than longitudinal depreciation of one home.
+
+![2025 OOS Raw-Feature Permutation Importance and Stratified House-Age Partial Dependence.](results/figures/fig3_interpretability_pdp_and_importance.png){#fig-interp width="94%"}
+
+**Final model selection:** Based on the held-out 2025 comparison, **HistGradientBoosting** is our preferred candidate for further validation and assisted valuation—rather than standalone tax assessment, given remaining equity gaps—with Ridge serving as a fast transparent audit baseline. Although its Log-RMSE gap vs. Ridge is statistically insignificant and it requires longer total CV tuning and fitting time (291.5s vs. 13.5s), HistGradientBoosting cuts Dollar MAE by \$2,835 (\$97,638 vs. \$100,473), lowers MdAPE, leads on unseen parcels, improves all three IAAO metrics vs. Ridge (with full-test-sample bootstrap 95% CIs excluding zero), and captures submarket age interactions. These equity metrics assess price-tier fairness rather than demographic or racial disparities; out-of-sample tests on future (2026+) sales remain needed independently of this selection step.
+
+Four takeaways follow:
+
+1. **Spatial Granularity Outweighs Complexity:** Sequential Ridge ablation attributes **85.1%** of the observed Core-to-Full Log-RMSE drop (0.5297 to 0.4287) to the spatial-feature stage—vs. **14.9%** for added structural predictors—conditional on feature ordering, imputation strategy, and CV re-tuning.
+2. **Boosting Leads on Dollar Error and Equity vs. Ridge:** Though Log-RMSE differences are statistically insignificant, HistGradientBoosting achieves the lowest Dollar MAE (\$97,638) and MdAPE (21.83%), with paired bootstrap gains over Ridge excluding zero.
+3. **Trees Capture Submarket Interactions:** Stratified PDPs predict a -9.3% age discount for 125-year-old North/Lakefront homes vs. -29.0% in Inland South/West Chicago, which Ridge's uniform -21.7% slope misses.
+4. **Data Quality Bounds Automated Equity:** Every model misses IAAO benchmarks, potentially reflecting sparse condition data alongside unobserved heterogeneity, scoped to single-family sales under 2023–2025 rates.
